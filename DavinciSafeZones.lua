@@ -112,7 +112,7 @@ local framer = disp:AddWindow({
     WindowOpacity = 0.6,
     ui:VGroup({
         ui:Label({
-            Text = "Move and resize this window until it covers the picture in the viewer. Then click Done in the panel.",
+            Text = "Move and resize this window until it covers the picture in the viewer, then click Done in the panel.",
             WordWrap = true, Alignment = { AlignCenter = true }, MinimumSize = { 1, 1 },
         }),
     }),
@@ -379,35 +379,35 @@ end
 local function Refresh()
     if framing then
         Place(nil)
-        return Say("Cover the whole picture, without the black bars around it.")
+        return Say("Cover the whole picture but leave out the black bars.")
     end
     if not next(shown) then
         Place(nil)
-        return Say("Pick an app to see its overlay.")
+        return Say("Tick an app to see what it covers.")
     end
     if not snap then
         Place(spots[page])
-        if unsaved then return Say("This spot couldn't be saved, so it will be gone next time.") end
-        if not spots[page] then return Say("Not lined up on the " .. tostring(page) .. " page yet.") end
-        return Say("Never part of your export. Line it up again if you zoom or resize the viewer.")
+        if unsaved then return Say("Couldn't save this spot. You'll have to line it up again next time.") end
+        if not spots[page] then return Say("You haven't lined it up on the " .. tostring(page) .. " page yet.") end
+        return Say("This won't show in your export. If you zoom or resize the viewer, line it up again.")
     end
     if not VIEWERS[page] then
         Place(nil)
-        return Say("There is no timeline viewer on the " .. tostring(page) .. " page.")
+        return Say("The " .. tostring(page) .. " page doesn't show your timeline, so the overlay is hidden.")
     end
     local spot, zoomed = FindSpot()
     if zoomed == "too big" then
         Place(nil)
-        Say("Zoomed in. Set the viewer to Fit to see the overlay.")
+        Say("You're zoomed in too far. Set the viewer to Fit to see the overlay.")
     elseif spot then
         Place(spot)
-        Say(zoomed and "Zoomed in. Set the viewer to Fit if the overlay looks off." or "Never part of your export.")
+        Say(zoomed and "The viewer isn't on Fit, so the overlay may be a little off." or "This won't show in your export.")
     elseif uia and misses < 10 then
         Place(nil)
     else
         Place(spots[page])
-        Say(spots[page] and "Can't find the viewer, so this is the spot you lined up."
-            or "Can't find the viewer. Turn off snapping to line it up yourself.")
+        Say(spots[page] and "Can't find the viewer, so the overlay is where you last lined it up."
+            or "Can't find the viewer. Untick Snap to the viewer and line it up yourself.")
     end
 end
 

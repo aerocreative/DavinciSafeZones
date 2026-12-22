@@ -27,12 +27,12 @@ Source: "DavinciSafeZones.lua"; DestDir: "{#Support}\Workflow Integration Plugin
 Type: files; Name: "{app}\settings.txt"
 
 [Messages]
-FinishedLabel=DavinciSafeZones is installed.%n%nRestart DaVinci Resolve, then open Workspace > Workflow Integrations > DavinciSafeZones.
+FinishedLabel=DavinciSafeZones is installed.%n%nRestart DaVinci Resolve. You'll find it under Workspace > Workflow Integrations.
 
 [Code]
 function InitializeSetup: Boolean;
 begin
   Result := DirExists(ExpandConstant('{#Support}'));
   if not Result then
-    SuppressibleMsgBox('DaVinci Resolve was not found on this PC. Install DaVinci Resolve Studio and open it once, then run this again.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox('This PC doesn''t seem to have DaVinci Resolve. Install DaVinci Resolve Studio, open it once, then run this installer again.', mbError, MB_OK, IDOK);
 end;

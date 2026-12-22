@@ -1,48 +1,52 @@
 # DavinciSafeZones
 
-See what TikTok, Instagram Reels and YouTube Shorts put on top of a vertical video, so you can keep titles and faces out from under their buttons, banners and captions.
+An overlay for DaVinci Resolve that shows where TikTok, Instagram Reels and YouTube Shorts will cover your vertical video. Turn it on while you edit and you can see if a title is about to end up under the like button.
 
 ![TikTok, Reels and Shorts](preview.png)
 
-The pictures float over Resolve's viewer in their own window. They are never on your timeline, so they can't end up in an export.
+The overlay floats on top of Resolve's viewer. It's never on your timeline, so it won't show up in your export.
 
 ## Install
 
-You need Windows and DaVinci Resolve Studio. The free version of Resolve doesn't have workflow integrations.
+You need Windows and DaVinci Resolve Studio. The free version of Resolve can't run workflow integrations.
 
 1. Download `DavinciSafeZones-Setup.exe` from the [latest release](https://github.com/aerocreative/davincisafezones/releases/latest).
-2. Run it. It doesn't ask for admin rights.
+2. Run it. You don't need admin rights.
 3. Restart Resolve.
 
-Windows will probably say "Windows protected your PC", because the installer isn't signed with a paid certificate. Click **More info**, then **Run anyway**.
+Windows will probably stop you with "Windows protected your PC". That happens because the installer isn't signed, and signing certificates cost money. Click **More info**, then **Run anyway**.
 
-If you'd like to check the download first, open PowerShell in your Downloads folder and run `Get-FileHash DavinciSafeZones-Setup.exe`. The result should match the `.sha256` file on the release page. GitHub builds the installer from the files in this repository, and [the build steps](.github/workflows/installer.yml) are here to read.
+To check the file before you run it, open PowerShell in your Downloads folder and type `Get-FileHash DavinciSafeZones-Setup.exe`. You should get the same code that's in the `.sha256` file on the release page. GitHub builds the installer from the code in this repository, and you can read [the build steps](.github/workflows/installer.yml).
 
 ## Use
 
-1. Open a vertical project and go to **Workspace > Workflow Integrations > DavinciSafeZones**.
-2. Tick TikTok, Instagram Reels or YouTube Shorts. Untick it to hide it again.
-3. Keep **Snap to the viewer** ticked. The overlay then finds the picture in the viewer and follows it when you change pages or resize panels.
+1. Open a vertical project, then go to **Workspace > Workflow Integrations > DavinciSafeZones**.
+2. Tick the app you're posting to. You can tick more than one.
+3. Untick it when you want a clear view again.
 
-You can click straight through the overlay, so Resolve works as usual underneath. It hides while another app is in front, and on the Media page, which has no timeline viewer. Your choices are remembered for next time.
+The overlay finds the picture in the viewer and stays on it when you switch pages or resize a panel. Clicks go through to Resolve. The overlay hides on the Media page and whenever another program is in front. Next time you open it, the same apps will be ticked.
 
-Set the viewer's zoom to **Fit**. If you zoom in too far, the overlay hides. If you zoom in a little and drag the picture around, Resolve doesn't say how far it moved, so the overlay can be off until you go back to Fit.
+Keep the viewer's zoom on **Fit**. Resolve doesn't report how far you've dragged a zoomed picture, so the overlay can end up in the wrong place. If you zoom in far enough that the picture no longer fits, the overlay hides until you go back to Fit.
 
-If snapping doesn't work on your setup, untick it and click **Line up with the viewer**. Drag the window that appears over the picture, then click **Done**. Each Resolve page remembers its own spot.
+If the overlay lands in the wrong place, line it up yourself:
+
+1. Untick **Snap to the viewer**.
+2. Click **Line up with the viewer**. A see-through window opens.
+3. Move and resize that window until it covers the picture, then click **Done**.
+
+You'll need to do this once for each Resolve page you use.
 
 ## Update or remove
 
-To update, run the newer installer and restart Resolve. Your settings stay. To remove it, use **Settings > Apps > Installed apps** in Windows.
+To update, run the newer installer and restart Resolve. It keeps your settings. To remove it, go to **Settings > Apps > Installed apps** in Windows.
 
-## What's drawn
+## The pictures
 
-`overlays/` has one clear 1080x1920 PNG per app. The icons are original drawings made to resemble each app's buttons. This project isn't connected to TikTok, Instagram or YouTube.
+There's one transparent 1080x1920 PNG per app in `overlays/`. The icons are original drawings that resemble the ones in each app. TikTok, Instagram and YouTube have nothing to do with this project.
 
-## How exact the positions are
+None of the three publishes where its buttons sit on a normal post, and the layout shifts with your phone and the length of your caption. Treat the overlay as a close guide and leave some room around it. The positions were set on 2026-12-22:
 
-No app publishes positions for normal posts, and they shift with phone size and caption length. These were set on 2026-12-22.
-
-| App | Better supported | Estimated |
+| App | Taken from a source | Estimated |
 |---|---|---|
 | TikTok | Button column starts near y 880 ([ahzab/safezone](https://github.com/ahzab/safezone), measured on an iPhone, and [Joinugoki](https://www.joinugoki.com/blog/instagram-reels-safe-zone), from a mockup) | Spacing, top tabs, caption lines |
 | Reels | Buttons start at y 1168 and the caption at y 1545 ([Joinugoki](https://www.joinugoki.com/blog/instagram-reels-safe-zone), from a mockup) | Spacing, button order, top tabs |
