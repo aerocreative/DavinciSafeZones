@@ -1,0 +1,70 @@
+# Builds the installer from this repository's files. A version tag such as v1.0.0 also publishes it.
+name: Installer
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: write # to publish the release
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe
+      INNO_SHA256: a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Get Inno Setup and check it is the real one
+        run: |
+          $setup = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest $env:INNO_URL -OutFile $setup
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $env:INNO_SHA256) { throw "Inno Setup has the wrong checksum" }
+          $signature = Get-AuthenticodeSignature $setup
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "Pyrsys B\.V\.") { throw "Inno Setup is not signed by its publisher" }
+          Start-Process $setup -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$env:RUNNER_TEMP\inno"
+      - name: Build
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0" }
+          & "$env:RUNNER_TEMP\inno\ISCC.exe" "/DVersion=$version" installer.iss
+          if ($LASTEXITCODE) { throw "The installer did not build" }
+          $hash = (Get-FileHash dist\DavinciSafeZones-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  DavinciSafeZones-Setup.exe" | Tee-Object dist\DavinciSafeZones-Setup.exe.sha256
+      - name: Install, update and uninstall it
+        run: |
+          $support = "$env:PROGRAMDATA\Blackmagic Design\DaVinci Resolve\Support"
+          $app = "$support\DavinciSafeZones"
+          $plugin = "$support\Workflow Integration Plugins\DavinciSafeZones.lua"
+          function Run($exe) {
+            $done = Start-Process $exe -Wait -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+            return $done.ExitCode
+          }
+          $setup = "dist\DavinciSafeZones-Setup.exe"
+          if ((Run $setup) -eq 0) { throw "It installed without DaVinci Resolve" }
+          New-Item -ItemType Directory $support | Out-Null
+          if (Run $setup) { throw "The install failed" }
+          Set-Content "$app\settings.txt" "show tiktok"
+          Set-Content $plugin "old version"
+          if (Run $setup) { throw "The update failed" }
+          if ((Get-Content "$app\settings.txt") -ne "show tiktok") { throw "The update lost the settings" }
+          if ((Get-FileHash $plugin).Hash -ne (Get-FileHash DavinciSafeZones.lua).Hash) { throw "The update kept the old version" }
+          if ((Get-ChildItem "$app\*.png").Count -ne 3) { throw "Overlay pictures are missing" }
+          if (Run "$app\unins000.exe") { throw "The uninstall failed" }
+          Start-Sleep 3 # the uninstaller finishes from a temporary copy of itself
+          if ((Test-Path $plugin) -or (Test-Path "$app\settings.txt")) { throw "The uninstall left files behind" }
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $options = @("--verify-tag", "--title", "DavinciSafeZones $env:GITHUB_REF_NAME", "--generate-notes")
+          if ($env:GITHUB_REF_NAME.Contains("-")) { $options += "--prerelease" }
+          gh release create $env:GITHUB_REF_NAME dist/DavinciSafeZones-Setup.exe dist/DavinciSafeZones-Setup.exe.sha256 --repo $env:GITHUB_REPOSITORY @options
+          if ($LASTEXITCODE) { throw "The release was not published" }
