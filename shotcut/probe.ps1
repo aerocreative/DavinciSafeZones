@@ -9,13 +9,11 @@ function Shot($n) { $b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-
 </mlt>
 '@ | Set-Content -Encoding UTF8 "$out\test.mlt"
 $p = Start-Process "$env:RUNNER_TEMP\shotcut\Shotcut\shotcut.exe" "`"$out\test.mlt`"" -PassThru
-for($k=0;$k -lt 60 -and -not $p.MainWindowHandle;$k++){Start-Sleep 1;$p.Refresh()}; "window after $k s"; Start-Sleep 8; $p.Refresh(); "title: $($p.MainWindowTitle) exited: $($p.HasExited)"; Shot 1
-Get-Process | ? MainWindowTitle | % {"win: $($_.Name) $($_.MainWindowTitle)"}; Get-ChildItem "$env:LOCALAPPDATA\Meltytech" -Recurse -ErrorAction SilentlyContinue | % FullName; Get-Content "$env:LOCALAPPDATA\Meltytech\Shotcut\shotcut-log.txt" -Tail 40 -ErrorAction SilentlyContinue
+for($k=0;$k -lt 60;$k++){Start-Sleep 1; $p=Get-Process shotcut | ? {$_.MainWindowTitle -match " - Shotcut$"} | select -First 1; if($p){break}}; "window after $k s"; Start-Sleep 10; $p.Refresh(); "title: $($p.MainWindowTitle)"; Shot 1
 $root=[Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
 $t=[Diagnostics.Stopwatch]::StartNew()
 $all=$root.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition); "count $($all.Count) in $($t.ElapsedMilliseconds) ms"
 foreach($e in $all){$c=$e.Current; $r=$c.BoundingRectangle; if($c.ClassName -match 'Video|Player|Quick|Scroll|Dialog|Message' -or $r.Width -gt 200 -or $c.Name -match 'zoom'){"$($c.ClassName) | $($c.AutomationId) | $($c.Name) | $($c.ControlType.ProgrammaticName) | $r"}}
-Get-ChildItem "$env:LOCALAPPDATA\Meltytech\Shotcut" -ErrorAction SilentlyContinue | % Name
 Get-Content "$env:LOCALAPPDATA\Meltytech\Shotcut\shotcut.ini" -ErrorAction SilentlyContinue | Select-Object -First 60
 $a = Start-Process dist\ShotcutSafeZones.exe -PassThru; Start-Sleep 4
 $me=[Windows.Automation.AutomationElement]::FromHandle((Get-Process -Id $a.Id).MainWindowHandle)
