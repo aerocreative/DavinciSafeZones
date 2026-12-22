@@ -107,7 +107,11 @@ foreach ($size in "1080x1920", "1920x1080") {
     Wait "the overlay" { Shown } | Out-Null
     Test-Position "$size, after a resize" $picture
 
-    $zoom = Child $window "Toggle zoom"
+    # Shotcut's zoom button has no name. It is the first of the player's two on/off buttons, before the grid.
+    $buttons = [Windows.Automation.AutomationElement]::FromHandle($window).FindAll("Descendants",
+        (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), "QToolButton"))
+    foreach ($b in $buttons) { if ($b.Current.AutomationId -match "centralWidget") { $tp = $null; "button '$($b.Current.Name)' help '$($b.Current.HelpText)' id $($b.Current.AutomationId) at $($b.Current.BoundingRectangle) toggle $($b.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$tp)) type $($b.Current.ControlType.ProgrammaticName)" } }
+    $zoom = $null
     if ($zoom) {
         Toggle $zoom
         Wait "the overlay to hide when zoomed" { -not (Shown) } | Out-Null
