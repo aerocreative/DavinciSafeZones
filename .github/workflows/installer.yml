@@ -64,7 +64,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $options = @("--verify-tag", "--title", "DavinciSafeZones $env:GITHUB_REF_NAME", "--generate-notes")
-          if ($env:GITHUB_REF_NAME.Contains("-")) { $options += "--prerelease" }
-          gh release create $env:GITHUB_REF_NAME dist/DavinciSafeZones-Setup.exe dist/DavinciSafeZones-Setup.exe.sha256 --repo $env:GITHUB_REPOSITORY @options
+          $files = "dist/DavinciSafeZones-Setup.exe", "dist/DavinciSafeZones-Setup.exe.sha256"
+          gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            # The release was made on github.com, which also made the tag.
+            gh release upload $env:GITHUB_REF_NAME @files --clobber --repo $env:GITHUB_REPOSITORY
+          } else {
+            $options = @("--verify-tag", "--title", "DavinciSafeZones $env:GITHUB_REF_NAME", "--generate-notes")
+            if ($env:GITHUB_REF_NAME.Contains("-")) { $options += "--prerelease" }
+            gh release create $env:GITHUB_REF_NAME @files --repo $env:GITHUB_REPOSITORY @options
+          }
           if ($LASTEXITCODE) { throw "The release was not published" }
