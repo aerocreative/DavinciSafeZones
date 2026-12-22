@@ -1,0 +1,6 @@
+#include "safezones.h"
+
+__DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B)
+{
+    return sz_draw(p_Width, p_Height, p_X, p_Y, make_float3(p_R, p_G, p_B), 1, 1, 0);
+}
