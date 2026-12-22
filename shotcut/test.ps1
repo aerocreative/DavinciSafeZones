@@ -110,7 +110,8 @@ foreach ($case in "1080x1920 1", "1920x1080 1", "1080x1920 1.5") {
 
     $zoom = [Windows.Automation.AutomationElement]::FromHandle($window).FindFirst("Descendants",
         (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::HelpTextProperty), "Toggle zoom"))
-    Toggle $zoom
+    function Dump { $k = Get-Item "HKCU:\Software\Meltytech\Shotcut\player" -ErrorAction SilentlyContinue; if ($k) { "REG " + (($k.GetValueNames() | % { "$_=[$($k.GetValueKind($_))]" + (($k.GetValue($_).ToString().ToCharArray() | % { if ([int]$_ -lt 32 -or [int]$_ -gt 126) { "<$([int]$_)>" } else { $_ } }) -join "") }) -join " ; ") } else { "REG none" } }
+    Dump; Toggle $zoom; Start-Sleep 2; Dump; Toggle $zoom; Start-Sleep 2; Dump; Toggle $zoom
     Wait "the overlay to hide when zoomed" { -not (Shown) } | Out-Null
     Toggle $zoom
     Wait "the overlay to come back at Zoom Fit" { Shown } | Out-Null
