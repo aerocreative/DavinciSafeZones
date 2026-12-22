@@ -10,6 +10,12 @@ local FOLDER = os.getenv("PROGRAMDATA") .. "/Blackmagic Design/DaVinci Resolve/S
 local SETTINGS = FOLDER .. "settings.txt"
 local APPS = { { "tiktok", "TikTok" }, { "reels", "Instagram Reels" }, { "shorts", "YouTube Shorts" } }
 
+-- What Resolve calls its viewer on each page. Media is left out because it shows source clips.
+local VIEWERS = {
+    edit = "UiPlayerViewerWidget", cut = "UiPlayerViewerWidget", fairlight = "UiPlayerViewerWidget",
+    color = "UiMainViewer", deliver = "UiMainViewer", fusion = "Fusion::GLView",
+}
+
 local open_panel = ui:FindWindow(PANEL)
 if open_panel then
     open_panel:Show()
@@ -18,7 +24,7 @@ if open_panel then
 end
 
 -- Each Resolve page has its viewer in a different place, so each keeps its own spot.
-local spots, shown = {}, {}
+local spots, shown, snap = {}, {}, true
 
 local function LoadSettings()
     local file = io.open(SETTINGS, "r")
@@ -30,6 +36,7 @@ local function LoadSettings()
         end
         local app = line:match("^show (%w+)$")
         if app then shown[app] = true end
+        if line == "snap off" then snap = false end
     end
     file:close()
 end
@@ -43,15 +50,18 @@ local function SaveSettings()
     for _, app in ipairs(APPS) do
         if shown[app[1]] then file:write("show " .. app[1] .. "\n") end
     end
+    if not snap then file:write("snap off\n") end
     file:close()
     return true
 end
 
+local function Round(n) return math.floor(n + 0.5) end
+
 -- The largest 9:16 frame in the middle of the spot, so 16:9 timelines show the vertical crop.
 local function Frame(spot)
-    local w = math.floor(math.min(spot.w, spot.h * 9 / 16) + 0.5)
-    local h = math.floor(w * 16 / 9 + 0.5)
-    return spot.x + math.floor((spot.w - w) / 2), spot.y + math.floor((spot.h - h) / 2), w, h
+    local w = Round(math.min(spot.w, spot.h * 9 / 16))
+    local h = Round(w * 16 / 9)
+    return Round(spot.x + (spot.w - w) / 2), Round(spot.y + (spot.h - h) / 2), w, h
 end
 
 LoadSettings()
@@ -80,13 +90,14 @@ local rows = { Spacing = 8 }
 for _, app in ipairs(APPS) do
     rows[#rows + 1] = ui:CheckBox({ ID = app[1], Text = app[2], Checked = shown[app[1]] or false, Weight = 0 })
 end
-rows[#rows + 1] = ui:Button({ ID = "LineUp", Text = "Line up with the viewer", Weight = 0 })
+rows[#rows + 1] = ui:CheckBox({ ID = "Snap", Text = "Snap to the viewer", Checked = snap, Weight = 0 })
+rows[#rows + 1] = ui:Button({ ID = "LineUp", Text = "Line up with the viewer", Enabled = not snap, Weight = 0 })
 rows[#rows + 1] = ui:Label({ ID = "Status", WordWrap = true, Alignment = { AlignTop = true }, Weight = 1 })
 
 local panel = disp:AddWindow({
     ID = PANEL,
     WindowTitle = "DavinciSafeZones",
-    Geometry = { 100, 100, 260, 220 },
+    Geometry = { 100, 100, 260, 250 },
     WindowFlags = { Window = true, WindowStaysOnTopHint = true },
     ui:VGroup(rows),
 })
@@ -107,87 +118,379 @@ local framer = disp:AddWindow({
     }),
 })
 
-local page, framing = nil, false
+-- Resolve's scripting can't say where the viewer is, but Windows UI Automation can.
+-- The numbers passed to Call are positions in the IUIAutomation interfaces.
+local has_ffi, ffi = pcall(require, "ffi")
+local user32, shcore, uia, main
+local conditions, types = {}, {}
 
-local function Refresh()
-    local spot = spots[page]
-    for _, app in ipairs(APPS) do
-        local win = overlays[app[1]]
-        if shown[app[1]] and spot and not framing then
-            local x, y, w, h = Frame(spot)
-            win:GetItems().Picture.Text = string.format('<img src="%s%s.png" width="%d" height="%d">', FOLDER, app[1], w, h)
-            win:Resize({ w, h })
-            win:Move({ x, y })
-            win:Show()
+-- LuaJIT never frees a parsed signature and stops after about 16,000, so each is parsed once.
+local function Call(object, slot, signature, ...)
+    types[signature] = types[signature] or ffi.typeof(signature)
+    return ffi.cast(types[signature], ffi.cast("DSZ_Object*", object).methods[slot])(object, ...)
+end
+
+local function Release(object) Call(object, 2, "unsigned (*)(void*)") end
+
+-- ffi.gc releases the object if an error skips the Drop.
+local function Own(out)
+    if out[0] == nil then error("nothing returned") end
+    return ffi.gc(out[0], Release)
+end
+
+local function Drop(object)
+    if object then Release(ffi.gc(object, nil)) end
+end
+
+local function Check(result)
+    if result < 0 then error("UI Automation error " .. result) end
+end
+
+local function StartAutomation()
+    ffi.cdef([[
+        typedef struct { long left, top, right, bottom; } DSZ_Rect;
+        typedef struct { unsigned long size; DSZ_Rect monitor, work; unsigned long flags; } DSZ_Monitor;
+        typedef struct { void** methods; } DSZ_Object;
+        typedef struct { unsigned short type, a, b, c; void* value; void* unused; } DSZ_Variant;
+        typedef struct { unsigned int a; unsigned short b, c; unsigned char d[8]; } DSZ_Guid;
+        int CoInitializeEx(void*, unsigned int);
+        int CoCreateInstance(const DSZ_Guid*, void*, unsigned int, const DSZ_Guid*, void**);
+        void* SysAllocString(const wchar_t*);
+        void SysFreeString(void*);
+        unsigned int SysStringLen(void*);
+        void* FindWindowExA(void*, void*, const char*, const char*);
+        void* GetAncestor(void*, unsigned int);
+        void* GetWindow(void*, unsigned int);
+        void* GetForegroundWindow();
+        unsigned long GetWindowThreadProcessId(void*, unsigned long*);
+        int IsWindow(void*);
+        int IsIconic(void*);
+        void* SetThreadDpiAwarenessContext(void*);
+        void* MonitorFromRect(const DSZ_Rect*, unsigned long);
+        int GetMonitorInfoA(void*, DSZ_Monitor*);
+        int GetDpiForMonitor(void*, int, unsigned int*, unsigned int*);
+    ]])
+    user32, shcore = ffi.load("user32"), ffi.load("shcore")
+    local ole32 = ffi.load("ole32")
+    user32.SetThreadDpiAwarenessContext(ffi.cast("void*", -4)) -- real pixels on every monitor
+    ole32.CoInitializeEx(nil, 0)
+    local class = ffi.new("DSZ_Guid", { 0xff48dba4, 0x60ef, 0x4201, { 0xaa, 0x87, 0x54, 0x10, 0x3e, 0xef, 0x59, 0x4e } })
+    local interface = ffi.new("DSZ_Guid", { 0x30cbe57d, 0xd9d0, 0x452a, { 0xab, 0x13, 0x7a, 0xc5, 0xac, 0x48, 0x25, 0xee } })
+    local out = ffi.new("void*[1]")
+    Check(ole32.CoCreateInstance(class, nil, 1, interface, out))
+    uia = Own(out)
+end
+
+local function Condition(class)
+    if not conditions[class] then
+        local oleaut32 = ffi.load("oleaut32")
+        local text = ffi.new("wchar_t[?]", #class + 1)
+        for i = 1, #class do text[i - 1] = class:byte(i) end
+        local variant, out = ffi.new("DSZ_Variant"), ffi.new("void*[1]")
+        variant.type, variant.value = 8, oleaut32.SysAllocString(text)
+        local result = Call(uia, 23, "int (*)(void*, int, DSZ_Variant*, void**)", 30012, variant, out)
+        oleaut32.SysFreeString(variant.value)
+        Check(result)
+        conditions[class] = Own(out)
+    end
+    return conditions[class]
+end
+
+local function FindAll(root, class)
+    local out, count, found = ffi.new("void*[1]"), ffi.new("int[1]"), {}
+    Check(Call(root, 6, "int (*)(void*, int, void*, void**)", 4, Condition(class), out))
+    local list = Own(out)
+    Check(Call(list, 3, "int (*)(void*, int*)", count))
+    for i = 0, count[0] - 1 do
+        Check(Call(list, 4, "int (*)(void*, int, void**)", i, out))
+        found[#found + 1] = Own(out)
+    end
+    Drop(list)
+    return found
+end
+
+local function Rect(element)
+    local rect, offscreen = ffi.new("DSZ_Rect"), ffi.new("int[1]")
+    Check(Call(element, 43, "int (*)(void*, DSZ_Rect*)", rect))
+    Check(Call(element, 38, "int (*)(void*, int*)", offscreen))
+    if offscreen[0] ~= 0 or rect.right <= rect.left or rect.bottom <= rect.top then error("not on screen") end
+    return rect
+end
+
+local function Percent(element)
+    local out, text = ffi.new("void*[1]"), {}
+    Check(Call(element, 23, "int (*)(void*, void**)", out))
+    if out[0] == nil then return end
+    local oleaut32, name = ffi.load("oleaut32"), ffi.cast("wchar_t*", out[0])
+    for i = 0, math.min(oleaut32.SysStringLen(out[0]), 12) - 1 do
+        text[#text + 1] = name[i] < 128 and string.char(name[i]) or "?"
+    end
+    oleaut32.SysFreeString(out[0])
+    return tonumber(table.concat(text):match("^([%d.]+)%%$"))
+end
+
+-- The panel belongs to Resolve's main window. A folder with the same name open in Explorer doesn't.
+local function MainWindow()
+    if main and user32.IsWindow(main) ~= 0 then return main end
+    main = nil
+    local window = user32.FindWindowExA(nil, nil, nil, "DavinciSafeZones")
+    while window ~= nil do
+        if user32.GetWindow(window, 4) ~= nil then
+            main = user32.GetAncestor(window, 3)
+            return main
+        end
+        window = user32.FindWindowExA(nil, window, nil, "DavinciSafeZones")
+    end
+end
+
+local function ResolveInFront()
+    if not uia then return true end
+    local window = MainWindow()
+    if not window then return true end
+    if user32.IsIconic(window) ~= 0 then return false end
+    local ours, front = ffi.new("unsigned long[1]"), ffi.new("unsigned long[1]")
+    user32.GetWindowThreadProcessId(window, ours)
+    user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), front)
+    return ours[0] == front[0]
+end
+
+local page, framing, unsaved = nil, false, false
+local viewer, zoom, timeline
+local ticks, misses = 0, 0
+
+local function Forget()
+    Drop(viewer)
+    Drop(zoom)
+    viewer, zoom = nil, nil
+end
+
+local function FindViewer()
+    Forget()
+    page = resolve:GetCurrentPage() or page
+    local project = resolve:GetProjectManager():GetCurrentProject()
+    local current = project and project:GetCurrentTimeline()
+    if not current then return end
+    timeline = {
+        w = tonumber(current:GetSetting("timelineResolutionWidth")),
+        h = tonumber(current:GetSetting("timelineResolutionHeight")),
+    }
+    local window = MainWindow()
+    if not window or not VIEWERS[page] then return end
+    local out = ffi.new("void*[1]")
+    Check(Call(uia, 6, "int (*)(void*, void*, void**)", window, out))
+    local root, area = Own(out), nil
+    -- With two viewers open, the timeline is in the right one.
+    for _, element in ipairs(FindAll(root, VIEWERS[page])) do
+        local ok, rect = pcall(Rect, element)
+        if ok and (not area or rect.left > area.left) then
+            Drop(viewer)
+            viewer, area = element, rect
         else
-            win:Hide()
+            Drop(element)
         end
     end
-    items.LineUp.Text = framing and "Done" or "Line up with the viewer"
-    if framing then
-        items.Status.Text = "Cover the whole picture, without the black bars around it."
-    elseif not spot then
-        items.Status.Text = "Not lined up on the " .. tostring(page) .. " page yet."
-    else
-        items.Status.Text = "Never part of your export. Line it up again if you zoom or resize the viewer."
+    if viewer then
+        for _, element in ipairs(FindAll(root, "BmdDavUI::UiMenuButton")) do
+            local ok, rect = pcall(Rect, element)
+            if ok and not zoom and rect.left >= area.left and rect.right <= area.right
+                and rect.bottom <= area.top and Percent(element) then
+                zoom = element
+            else
+                Drop(element)
+            end
+        end
     end
+    Drop(root)
+end
+
+-- Returns the picture in the units windows are placed in, and how it is zoomed.
+local function ViewerSpot()
+    local area = Rect(viewer)
+    local w, h = area.right - area.left, area.bottom - area.top
+    local scale, zoomed = math.min(w / timeline.w, h / timeline.h), nil
+    local percent = zoom and Percent(zoom)
+    if percent and math.abs(percent - scale * 100) > 1 then
+        scale, zoomed = percent / 100, "zoomed"
+    end
+    local picture_w, picture_h = timeline.w * scale, timeline.h * scale
+    if math.min(picture_h, picture_w * 16 / 9) > h + 2 then zoomed = "too big" end
+
+    local screen = user32.MonitorFromRect(area, 2)
+    local info, dpi = ffi.new("DSZ_Monitor"), ffi.new("unsigned int[2]")
+    info.size = ffi.sizeof(info)
+    if user32.GetMonitorInfoA(screen, info) == 0 then error("no monitor") end
+    Check(shcore.GetDpiForMonitor(screen, 0, dpi, dpi + 1))
+    local unit = dpi[0] / 96
+    local left, top = info.monitor.left, info.monitor.top
+    return {
+        x = left + (area.left + (w - picture_w) / 2 - left) / unit,
+        y = top + (area.top + (h - picture_h) / 2 - top) / unit,
+        w = picture_w / unit,
+        h = picture_h / unit,
+    }, zoomed
+end
+
+local function FindSpot()
+    if viewer then
+        local ok, spot, zoomed = pcall(ViewerSpot)
+        if ok then return spot, zoomed end
+    end
+    -- Try for a second, since a page that is just opening has no viewer yet. Then slow down.
+    if uia and (misses < 10 or ticks % 10 == 0) and pcall(FindViewer) and viewer then
+        local ok, spot, zoomed = pcall(ViewerSpot)
+        if ok then
+            misses = 0
+            return spot, zoomed
+        end
+    end
+    misses = misses + 1
+    Forget()
+end
+
+local placed, status = {}, nil
+
+local function Place(spot)
+    local x, y, w, h
+    if spot then x, y, w, h = Frame(spot) end
+    for _, app in ipairs(APPS) do
+        local id, win = app[1], overlays[app[1]]
+        local where = spot and shown[id] and table.concat({ x, y, w, h }, " ") or "hidden"
+        if placed[id] ~= where then
+            placed[id] = where
+            if where == "hidden" then
+                win:Hide()
+            else
+                win:GetItems().Picture.Text = string.format('<img src="%s%s.png" width="%d" height="%d">', FOLDER, id, w, h)
+                win:Resize({ w, h })
+                win:Move({ x, y })
+                win:Show()
+            end
+        end
+    end
+end
+
+local function Say(text)
+    if text ~= status then
+        status = text
+        items.Status.Text = text
+    end
+end
+
+local function Refresh()
+    if framing then
+        Place(nil)
+        return Say("Cover the whole picture, without the black bars around it.")
+    end
+    if not next(shown) then
+        Place(nil)
+        return Say("Pick an app to see its overlay.")
+    end
+    if not snap then
+        Place(spots[page])
+        if unsaved then return Say("This spot couldn't be saved, so it will be gone next time.") end
+        if not spots[page] then return Say("Not lined up on the " .. tostring(page) .. " page yet.") end
+        return Say("Never part of your export. Line it up again if you zoom or resize the viewer.")
+    end
+    if not VIEWERS[page] then
+        Place(nil)
+        return Say("There is no timeline viewer on the " .. tostring(page) .. " page.")
+    end
+    local spot, zoomed = FindSpot()
+    if zoomed == "too big" then
+        Place(nil)
+        Say("Zoomed in. Set the viewer to Fit to see the overlay.")
+    elseif spot then
+        Place(spot)
+        Say(zoomed and "Zoomed in. Set the viewer to Fit if the overlay looks off." or "Never part of your export.")
+    elseif uia and misses < 10 then
+        Place(nil)
+    else
+        Place(spots[page])
+        Say(spots[page] and "Can't find the viewer, so this is the spot you lined up."
+            or "Can't find the viewer. Turn off snapping to line it up yourself.")
+    end
+end
+
+local timer = ui:Timer({ ID = "Follow", Interval = 100 })
+local following = false
+
+local function Update()
+    page = resolve:GetCurrentPage() or page
+    items.LineUp.Text = framing and "Done" or "Line up with the viewer"
+    items.LineUp.Enabled = not snap
+    local follow = framing or next(shown) ~= nil
+    ticks, misses = 0, 0
+    if follow ~= following then
+        following = follow
+        if follow then timer:Start() else timer:Stop() end
+    end
+    Forget()
+    Refresh()
+end
+
+local function StopFraming()
+    framing = false
+    framer:Hide()
+    Update()
 end
 
 for _, app in ipairs(APPS) do
     panel.On[app[1]].Clicked = function()
-        shown[app[1]] = items[app[1]].Checked
+        shown[app[1]] = items[app[1]].Checked or nil
         SaveSettings()
-        Refresh()
+        Update()
     end
+end
+
+function panel.On.Snap.Clicked()
+    snap = items.Snap.Checked
+    SaveSettings()
+    StopFraming()
 end
 
 function panel.On.LineUp.Clicked()
     if framing then
         local g = framer.Geometry
         spots[page] = { x = g[1], y = g[2], w = g[3], h = g[4] }
-        framer:Hide()
-        framing = false
-        local saved = SaveSettings()
-        Refresh()
-        if not saved then items.Status.Text = "This spot couldn't be saved, so it will be gone next time." end
+        unsaved = not SaveSettings()
+        StopFraming()
         return
     end
     framing = true
+    Update()
     local s = spots[page]
     if s then
         framer:Resize({ s.w, s.h })
         framer:Move({ s.x, s.y })
     end
-    Refresh()
     framer:Show()
     framer:Raise()
 end
 
-local function StopFraming()
-    framing = false
-    framer:Hide()
-    Refresh()
-end
 framer.On[PANEL .. ".framer"].Close = StopFraming
 
 panel.On[PANEL].Close = function() disp:ExitLoop() end
 
-local timer = ui:Timer({ ID = "PageCheck", Interval = 400 })
 function disp.On.Timeout(ev)
-    if ev.who ~= "PageCheck" then return end
-    local now = resolve:GetCurrentPage()
-    if now and now ~= page then
-        page = now
-        StopFraming()
+    if ev.who ~= "Follow" or not following then return end
+    if not framing and not ResolveInFront() then return Place(nil) end
+    ticks = ticks + 1
+    if ticks % 4 == 0 then
+        local now = resolve:GetCurrentPage()
+        if now and now ~= page then return StopFraming() end
     end
+    if ticks % 10 == 0 then Forget() end
+    Refresh()
 end
 
-page = resolve:GetCurrentPage()
-Refresh()
+if has_ffi then pcall(StartAutomation) end
 panel:Show()
-timer:Start()
+Update()
 disp:RunLoop()
 timer:Stop()
+Forget()
+for _, condition in pairs(conditions) do Drop(condition) end
+Drop(uia)
 framer:Hide()
 for _, win in pairs(overlays) do win:Hide() end
 panel:Hide()

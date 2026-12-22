@@ -24,9 +24,9 @@ If you'd like to check the download first, open PowerShell in your Downloads fol
 2. Tick TikTok, Instagram Reels or YouTube Shorts. Untick it to hide it again.
 3. Keep **Snap to the viewer** ticked. The overlay then finds the picture in the viewer and follows it when you change pages or resize panels.
 
-You can click straight through the overlay, so Resolve works as usual underneath. Your choices are remembered for next time.
+You can click straight through the overlay, so Resolve works as usual underneath. It hides while another app is in front, and on the Media page, which has no timeline viewer. Your choices are remembered for next time.
 
-Set the viewer's zoom to **Fit**. If you zoom in and drag the picture around, Resolve doesn't say how far it moved, so the overlay can be off until you go back to Fit.
+Set the viewer's zoom to **Fit**. If you zoom in too far, the overlay hides. If you zoom in a little and drag the picture around, Resolve doesn't say how far it moved, so the overlay can be off until you go back to Fit.
 
 If snapping doesn't work on your setup, untick it and click **Line up with the viewer**. Drag the window that appears over the picture, then click **Done**. Each Resolve page remembers its own spot.
 
