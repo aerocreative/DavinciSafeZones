@@ -18,7 +18,7 @@ public static class Screen {
         var box = new Box { Left = int.MaxValue, Top = int.MaxValue };
         for (int y = 0; y < shot.Height; y++) for (int x = 0; x < shot.Width; x++) {
             var c = shot.GetPixel(x, y);
-            if (c.R < 240 || c.G > 20 || c.B < 240) continue;
+            if (c.R < 240 || c.G > 70 || c.B < 240) continue;
             box.Left = Math.Min(box.Left, x); box.Top = Math.Min(box.Top, y);
             box.Right = Math.Max(box.Right, x + 1); box.Bottom = Math.Max(box.Bottom, y + 1);
         }
@@ -70,7 +70,7 @@ foreach ($size in "1080x1920", "1920x1080") {
     @"
 <?xml version="1.0" encoding="utf-8"?>
 <mlt LC_NUMERIC="C" version="7.33.0" producer="color">
-  <profile width="$w" height="$h" progressive="1" sample_aspect_num="1" sample_aspect_den="1" display_aspect_num="$w" display_aspect_den="$h" frame_rate_num="30" frame_rate_den="1" colorspace="709"/>
+  <profile description="test" width="$w" height="$h" progressive="1" sample_aspect_num="1" sample_aspect_den="1" display_aspect_num="$w" display_aspect_den="$h" frame_rate_num="30" frame_rate_den="1" colorspace="709"/>
   <producer id="color" in="0" out="299"><property name="length">300</property><property name="resource">#ffff00ff</property><property name="mlt_service">color</property></producer>
 </mlt>
 "@ | Set-Content -Encoding UTF8 $project
