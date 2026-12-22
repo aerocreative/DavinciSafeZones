@@ -59,6 +59,7 @@ class Player
         new[] { "Mlt::VideoWidget", "D3DVideoWidget", "OpenGLVideoWidget" }
             .Select(name => (Condition)new PropertyCondition(AutomationElement.ClassNameProperty, name)).ToArray());
 
+    static readonly int OurProcess = Process.GetCurrentProcess().Id;
     IntPtr window;
     int process;
     AutomationElement video;
@@ -164,7 +165,7 @@ class Player
         int owner;
         Win.GetWindowThreadProcessId(front, out owner);
         if (Win.IsIconic(window)) return false;
-        if (front == window || owner == Process.GetCurrentProcess().Id) return true;
+        if (front == window || owner == OurProcess) return true;
         Box other;
         return owner == process && Win.GetWindowRect(front, out other) && !other.Touches(picture);
     }
@@ -294,20 +295,23 @@ static class Program
         var follow = new Thread(() =>
         {
             var player = new Player();
-            while (true)
+            try
             {
-                bool any = false;
-                panel.Dispatcher.Invoke(() => { any = shown.Count > 0; });
-                string text = "Tick an app to see what it covers.";
-                // Leaves Shotcut alone while everything is off.
-                Box? place = any ? player.Find(out text) : null;
-                panel.Dispatcher.Invoke(() =>
+                while (true)
                 {
-                    overlay.Place(place, shown);
-                    status.Text = text;
-                });
-                changed.WaitOne(any ? 150 : Timeout.Infinite);
+                    bool any = panel.Dispatcher.Invoke(() => shown.Count > 0);
+                    string text = "Tick an app to see what it covers.";
+                    // Leaves Shotcut alone while everything is off.
+                    Box? place = any ? player.Find(out text) : null;
+                    panel.Dispatcher.Invoke(() =>
+                    {
+                        overlay.Place(place, shown);
+                        status.Text = text;
+                    });
+                    changed.WaitOne(any ? 150 : Timeout.Infinite);
+                }
             }
+            catch (OperationCanceledException) { } // the panel was closed
         });
         follow.IsBackground = true;
 

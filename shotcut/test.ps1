@@ -64,7 +64,8 @@ function Test-Position([string]$when, $picture) {
     if (($off | Measure-Object -Maximum).Maximum -gt 2) { Shoot "failed" | Out-Null; throw "$when, the overlay is not on the picture" }
 }
 
-foreach ($size in "1080x1920", "1920x1080") {
+foreach ($case in "1080x1920 1", "1920x1080 1", "1080x1920 1.5") {
+    $size, $env:QT_SCALE_FACTOR = $case -split " " # the second number scales Shotcut like a high-resolution screen would
     $w, $h = $size -split "x"
     $project = "$folder\$size.mlt"
     @"
@@ -90,10 +91,10 @@ foreach ($size in "1080x1920", "1920x1080") {
     if (Shown) { throw "The overlay is on before anything is ticked" }
     foreach ($app in "TikTok", "Instagram Reels", "YouTube Shorts") { Toggle (Child $panel $app) }
     Wait "the overlay" { Shown } | Out-Null
-    Test-Position "$size, first shown" $picture
+    Test-Position "$case, first shown" $picture
     if (-not (Child $panel "This won't show in your export.")) { throw "The panel says something else" }
     Toggle (Child $panel "Instagram Reels"); Toggle (Child $panel "YouTube Shorts")
-    Start-Sleep 1; Shoot $size | Out-Null
+    Start-Sleep 1; Shoot $case | Out-Null
     Toggle (Child $panel "TikTok")
     Wait "the overlay to turn off" { -not (Shown) } | Out-Null
     [Screen]::SetForegroundWindow($window) | Out-Null
@@ -105,22 +106,19 @@ foreach ($size in "1080x1920", "1920x1080") {
     $picture = [Screen]::Magenta((Shoot))
     Toggle (Child $panel "TikTok")
     Wait "the overlay" { Shown } | Out-Null
-    Test-Position "$size, after a resize" $picture
+    Test-Position "$case, after a resize" $picture
 
-    # Shotcut's zoom button has no name. It is the first of the player's two on/off buttons, before the grid.
-    $buttons = [Windows.Automation.AutomationElement]::FromHandle($window).FindAll("Descendants",
-        (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), "QToolButton"))
-    foreach ($b in $buttons) { if ($b.Current.AutomationId -match "centralWidget") { $tp = $null; "button '$($b.Current.Name)' help '$($b.Current.HelpText)' id $($b.Current.AutomationId) at $($b.Current.BoundingRectangle) toggle $($b.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$tp)) type $($b.Current.ControlType.ProgrammaticName)" } }
-    $zoom = $null
-    if ($zoom) {
-        Toggle $zoom
-        Wait "the overlay to hide when zoomed" { -not (Shown) } | Out-Null
-        Toggle $zoom
-        Wait "the overlay to come back at Zoom Fit" { Shown } | Out-Null
-        "${size}: hides when zoomed"
-    } else { "No zoom button found" }
+    $zoom = [Windows.Automation.AutomationElement]::FromHandle($window).FindFirst("Descendants",
+        (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::HelpTextProperty), "Toggle zoom"))
+    Toggle $zoom
+    Wait "the overlay to hide when zoomed" { -not (Shown) } | Out-Null
+    Toggle $zoom
+    Wait "the overlay to come back at Zoom Fit" { Shown } | Out-Null
 
-    Stop-Overlay
+    $app = Get-Process ShotcutSafeZones
+    $app.Handle | Out-Null # keeps the exit code readable
+    $app.CloseMainWindow() | Out-Null
+    if (-not $app.WaitForExit(10000) -or $app.ExitCode) { throw "The app did not close cleanly: $($app.ExitCode)" }
     Start-Overlay
     Panel | Out-Null
     Wait "the overlay to remember TikTok" { Shown } | Out-Null
@@ -137,6 +135,6 @@ foreach ($size in "1080x1920", "1920x1080") {
     Get-Process shotcut | Stop-Process
     Start-Sleep 2
     Wait "the panel to notice Shotcut closed" { Child (Panel) "Open Shotcut to see the overlay." } | Out-Null
-    "${size}: passed"
+    "${case}: passed"
 }
 Stop-Overlay

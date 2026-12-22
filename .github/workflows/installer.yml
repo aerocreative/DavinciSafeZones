@@ -1,4 +1,4 @@
-# Builds the installer from this repository's files. A version tag such as v1.0.0 also publishes it.
+# Builds both installers from this repository's files. A version tag such as v1.0.0 also publishes them.
 name: Installer
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: write # to publish the release
     defaults:
@@ -18,6 +18,8 @@ jobs:
     env:
       INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe
       INNO_SHA256: a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c
+      SHOTCUT_URL: https://github.com/mltframework/shotcut/releases/download/v26.11.15/shotcut-win64-26.11.15.zip
+      SHOTCUT_SHA256: d704c12a8ce6d1fbe1a13155578ee5cf36b749a26503500cce38d8e68f900b0d
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -33,11 +35,15 @@ jobs:
       - name: Build
         run: |
           $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0" }
-          & "$env:RUNNER_TEMP\inno\ISCC.exe" "/DVersion=$version" installer.iss
-          if ($LASTEXITCODE) { throw "The installer did not build" }
-          $hash = (Get-FileHash dist\DavinciSafeZones-Setup.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  DavinciSafeZones-Setup.exe" | Tee-Object dist\DavinciSafeZones-Setup.exe.sha256
-      - name: Install, update and uninstall it
+          ./shotcut/build.ps1
+          foreach ($script in "installer.iss", "shotcut\installer.iss") {
+            & "$env:RUNNER_TEMP\inno\ISCC.exe" "/DVersion=$version" $script
+            if ($LASTEXITCODE) { throw "$script did not build" }
+          }
+          foreach ($setup in Get-ChildItem dist\*-Setup.exe) {
+            "$((Get-FileHash $setup).Hash.ToLower())  $($setup.Name)" | Tee-Object "$setup.sha256"
+          }
+      - name: Install, update and uninstall the Resolve version
         run: |
           $support = "$env:PROGRAMDATA\Blackmagic Design\DaVinci Resolve\Support"
           $app = "$support\DavinciSafeZones"
@@ -59,12 +65,50 @@ jobs:
           if (Run "$app\unins000.exe") { throw "The uninstall failed" }
           Start-Sleep 3 # the uninstaller finishes from a temporary copy of itself
           if ((Test-Path $plugin) -or (Test-Path "$app\settings.txt")) { throw "The uninstall left files behind" }
+      - name: Install, update and uninstall the Shotcut version
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\ShotcutSafeZones"
+          $settings = "$env:LOCALAPPDATA\ShotcutSafeZones\settings.txt"
+          $shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\ShotcutSafeZones.lnk"
+          function Run($exe) {
+            $done = Start-Process $exe -Wait -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+            return $done.ExitCode
+          }
+          $setup = "dist\ShotcutSafeZones-Setup.exe"
+          if (Run $setup) { throw "The install failed" }
+          if (-not (Test-Path $shortcut)) { throw "It is not in the Start menu" }
+          New-Item -ItemType Directory (Split-Path $settings) | Out-Null
+          Set-Content $settings "show tiktok"
+          Set-Content "$app\ShotcutSafeZones.exe" "old version"
+          if (Run $setup) { throw "The update failed" }
+          if ((Get-Content $settings) -ne "show tiktok") { throw "The update lost the settings" }
+          if ((Get-FileHash "$app\ShotcutSafeZones.exe").Hash -ne (Get-FileHash dist\ShotcutSafeZones.exe).Hash) { throw "The update kept the old version" }
+          if (Run "$app\unins000.exe") { throw "The uninstall failed" }
+          Start-Sleep 3 # the uninstaller finishes from a temporary copy of itself
+          if ((Test-Path "$app\ShotcutSafeZones.exe") -or (Test-Path $settings) -or (Test-Path $shortcut)) { throw "The uninstall left files behind" }
+      - name: Get Shotcut and check it is the real one
+        run: |
+          $zip = "$env:RUNNER_TEMP\shotcut.zip"
+          Invoke-WebRequest $env:SHOTCUT_URL -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:SHOTCUT_SHA256) { throw "Shotcut has the wrong checksum" }
+          Expand-Archive $zip "$env:RUNNER_TEMP\shotcut"
+      - name: Try the Shotcut version in Shotcut
+        shell: powershell
+        run: ./shotcut/test.ps1 "$env:RUNNER_TEMP\shotcut\Shotcut\shotcut.exe"
+      - name: TEMP pictures
+        if: always()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in Get-ChildItem "$env:TEMP\ShotcutSafeZonesTest\*.png") {
+            $i = [Drawing.Image]::FromFile($f.FullName); $m = New-Object IO.MemoryStream; $i.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); $x = [Convert]::ToBase64String($m.ToArray())
+            for ($k = 0; $k -lt $x.Length; $k += 4000) { "IMG$($f.BaseName -replace ' ','-') " + $x.Substring($k, [Math]::Min(4000, $x.Length - $k)) } }
       - name: Publish the release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $files = "dist/DavinciSafeZones-Setup.exe", "dist/DavinciSafeZones-Setup.exe.sha256"
+          $files = (Get-ChildItem dist/*-Setup.exe, dist/*-Setup.exe.sha256).FullName
           gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
             # The release was made on github.com, which also made the tag.
