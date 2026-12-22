@@ -1,6 +1,6 @@
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
 $out = "$PWD\probe"; New-Item -ItemType Directory -Force $out | Out-Null
-function Shot($n) { $b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $i.Save("$out\$n.png") }
+function Shot($n) { $b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; $g=[Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $h=New-Object Drawing.Bitmap $i,([int]($b.Width*0.75)),([int]($b.Height*0.75)); $m=New-Object IO.MemoryStream; $h.Save($m,[Drawing.Imaging.ImageFormat]::Jpeg); $x=[Convert]::ToBase64String($m.ToArray()); for($k=0;$k -lt $x.Length;$k+=4000){"IMG$n "+$x.Substring($k,[Math]::Min(4000,$x.Length-$k))} }
 @'
 <?xml version="1.0" encoding="utf-8"?>
 <mlt LC_NUMERIC="C" version="7.33.0" title="Shotcut version 26.11.15" producer="producer0">
@@ -9,7 +9,8 @@ function Shot($n) { $b=[Windows.Forms.SystemInformation]::VirtualScreen; $i=New-
 </mlt>
 '@ | Set-Content -Encoding UTF8 "$out\test.mlt"
 $p = Start-Process "$env:RUNNER_TEMP\shotcut\Shotcut\shotcut.exe" "`"$out\test.mlt`"" -PassThru
-Start-Sleep 30; $p.Refresh(); "title: $($p.MainWindowTitle) exited: $($p.HasExited)"; Shot 1
+for($k=0;$k -lt 60 -and -not $p.MainWindowHandle;$k++){Start-Sleep 1;$p.Refresh()}; "window after $k s"; Start-Sleep 8; $p.Refresh(); "title: $($p.MainWindowTitle) exited: $($p.HasExited)"; Shot 1
+Get-Process | ? MainWindowTitle | % {"win: $($_.Name) $($_.MainWindowTitle)"}; Get-ChildItem "$env:LOCALAPPDATA\Meltytech" -Recurse -ErrorAction SilentlyContinue | % FullName; Get-Content "$env:LOCALAPPDATA\Meltytech\Shotcut\shotcut-log.txt" -Tail 40 -ErrorAction SilentlyContinue
 $root=[Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
 $t=[Diagnostics.Stopwatch]::StartNew()
 $all=$root.FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition); "count $($all.Count) in $($t.ElapsedMilliseconds) ms"
