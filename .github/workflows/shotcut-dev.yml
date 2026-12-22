@@ -1,0 +1,27 @@
+name: ShotcutDev
+on: { push: { branches: [shotcut] } }
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with: { persist-credentials: false }
+      - run: ./shotcut/build.ps1
+      - run: |
+          $zip = "$env:RUNNER_TEMP\shotcut.zip"
+          Invoke-WebRequest https://github.com/mltframework/shotcut/releases/download/v26.11.15/shotcut-win64-26.11.15.zip -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne "d704c12a8ce6d1fbe1a13155578ee5cf36b749a26503500cce38d8e68f900b0d") { throw "wrong checksum" }
+          Expand-Archive $zip "$env:RUNNER_TEMP\shotcut"
+      - run: ./shotcut/test.ps1 "$env:RUNNER_TEMP\shotcut\Shotcut\shotcut.exe"
+        shell: powershell
+      - if: always()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in Get-ChildItem "$env:TEMP\ShotcutSafeZonesTest\*.png") {
+            $i = [Drawing.Image]::FromFile($f.FullName); $m = New-Object IO.MemoryStream; $i.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); $x = [Convert]::ToBase64String($m.ToArray())
+            for ($k = 0; $k -lt $x.Length; $k += 4000) { "IMG$($f.BaseName) " + $x.Substring($k, [Math]::Min(4000, $x.Length - $k)) } }
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='.NET Runtime'} -MaxEvents 3 -ErrorAction SilentlyContinue | % Message
