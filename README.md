@@ -4,19 +4,21 @@ An overlay for DaVinci Resolve that shows which parts of a vertical frame TikTok
 
 **Not tested in Resolve yet.** The drawing code has only been run on the CPU. Install steps will go here once it works in Resolve and a test export comes out clean.
 
-TikTok is a solid cyan line, Reels is long pink dashes, Shorts is short yellow dashes. Darkened areas are covered by at least one of the apps you picked.
+It draws the things each app puts over your video: profile picture, like, comment, share, the banner at the top and the text at the bottom. TikTok is cyan, Reels is pink, Shorts is yellow. Tinted areas are the space a banner or caption can use, and bars stand for text.
 
-## Measurements
+![TikTok, Reels, Shorts, and all three together](preview.png)
 
-Pixels covered from each edge of a 1080x1920 frame, read on 2026-12-22. All of them describe ads, so treat them as a cautious guide for normal posts.
+## Where the positions come from
 
-| App | Top | Bottom | Left | Right | Button column | Read from |
-|---|---|---|---|---|---|---|
-| TikTok | 240 | 660 | 120 | 120 | right 300, below 840 | [ManyPixels](https://www.manypixels.co/blog/social-media-design/tiktok-ad-specs), measured from TikTok's template |
-| Reels | 269 | 672 | 65 | 65 | right 227, below 1152 | [AdKit](https://adkit.so/tools/safe-zones/meta) |
-| Shorts | 288 | 672 | 48 | 192 | none | [Pixfit](https://pixfit.ai/ad-sizes/demand-gen-safe-zones), read from Google's template |
+Set on 2026-12-22 for a 1080x1920 frame. No app publishes these for normal posts, and they shift with phone size and caption length.
 
-To change a number, edit the top of `DavinciSafeZones/safezones.h`.
+| App | Better supported | Estimated |
+|---|---|---|
+| TikTok | Button column starts near y 880 ([ahzab/safezone](https://github.com/ahzab/safezone), measured on an iPhone, and [Joinugoki](https://www.joinugoki.com/blog/instagram-reels-safe-zone), from a mockup) | Spacing between buttons, top tabs, caption lines |
+| Reels | Header ends at y 217, buttons start at y 1168, caption starts at y 1545 ([Joinugoki](https://www.joinugoki.com/blog/instagram-reels-safe-zone), from a mockup) | Spacing between buttons, button order |
+| Shorts | Heart in place of the thumbs up, no dislike button ([YouTube](https://blog.youtube/news-and-events/youtube-shorts-experience-updates-features/)) | All positions |
+
+To move something, edit its line in `DavinciSafeZones/safezones.h`.
 
 ## Test
 

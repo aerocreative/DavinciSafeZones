@@ -4,18 +4,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #define __DEVICE__ static
-#define _fmod fmodf
+#define _fmaxf fmaxf
+#define _fabs fabsf
+#define _sqrtf sqrtf
 #define _fminf fminf
 typedef struct { float x, y, z; } float3;
 static float3 make_float3(float x, float y, float z) { float3 v = {x, y, z}; return v; }
 #include LUT
 int main(int n, char **v)
 {
-    assert(sz_clear(500, 700, TIKTOK_ZONE) && sz_clear(850, 700, TIKTOK_ZONE));
-    assert(!sz_clear(850, 900, TIKTOK_ZONE));   // button column
-    assert(!sz_clear(500, 1300, TIKTOK_ZONE) && !sz_clear(500, 200, TIKTOK_ZONE));
-    assert(!sz_clear(900, 1200, REELS_ZONE) && sz_clear(900, 1100, REELS_ZONE));
-    assert(sz_clear(880, 1240, SHORTS_ZONE) && !sz_clear(890, 1000, SHORTS_ZONE));
+    assert(sz_tiktok(1000, 895, 1).plate > 0.9f);        // profile icon
+    assert(sz_reels(975, 1220, 1).glyph > 0.9f);         // heart
+    assert(sz_shorts(500, 1748, 1).plate > 0.9f);        // title
+    assert(sz_tiktok(500, 50, 1).shade > 0.9f);          // top banner
+    sz_mark a = sz_tiktok(500, 900, 1), b = sz_reels(500, 900, 1), c = sz_shorts(500, 900, 1);
+    assert(a.shade + a.plate + b.shade + b.plate + c.shade + c.plate == 0);  // middle stays clear
     if (n < 4) return 0;
     int w = atoi(v[1]), h = atoi(v[2]);
     FILE *f = fopen(v[3], "wb");
