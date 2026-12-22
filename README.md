@@ -4,7 +4,35 @@ See what TikTok, Instagram Reels and YouTube Shorts put on top of a vertical vid
 
 ![TikTok, Reels and Shorts](preview.png)
 
-**Not ready to install yet.** The pictures in `overlays/` are done. The on/off toggle for DaVinci Resolve is still to come, and it won't ship until a test export comes out without the overlay in it. If you put one of these pictures on a track yourself, it will show up in your export.
+The pictures float over Resolve's viewer in their own window. They are never on your timeline, so they can't end up in an export.
+
+## Install
+
+You need Windows and DaVinci Resolve Studio. The free version of Resolve doesn't have workflow integrations.
+
+1. Download `DavinciSafeZones-Setup.exe` from the [latest release](https://github.com/aerocreative/davincisafezones/releases/latest).
+2. Run it. It doesn't ask for admin rights.
+3. Restart Resolve.
+
+Windows will probably say "Windows protected your PC", because the installer isn't signed with a paid certificate. Click **More info**, then **Run anyway**.
+
+If you'd like to check the download first, open PowerShell in your Downloads folder and run `Get-FileHash DavinciSafeZones-Setup.exe`. The result should match the `.sha256` file on the release page. GitHub builds the installer from the files in this repository, and [the build steps](.github/workflows/installer.yml) are here to read.
+
+## Use
+
+1. Open a vertical project and go to **Workspace > Workflow Integrations > DavinciSafeZones**.
+2. Tick TikTok, Instagram Reels or YouTube Shorts. Untick it to hide it again.
+3. Keep **Snap to the viewer** ticked. The overlay then finds the picture in the viewer and follows it when you change pages or resize panels.
+
+You can click straight through the overlay, so Resolve works as usual underneath. Your choices are remembered for next time.
+
+Set the viewer's zoom to **Fit**. If you zoom in and drag the picture around, Resolve doesn't say how far it moved, so the overlay can be off until you go back to Fit.
+
+If snapping doesn't work on your setup, untick it and click **Line up with the viewer**. Drag the window that appears over the picture, then click **Done**. Each Resolve page remembers its own spot.
+
+## Update or remove
+
+To update, run the newer installer and restart Resolve. Your settings stay. To remove it, use **Settings > Apps > Installed apps** in Windows.
 
 ## What's drawn
 
