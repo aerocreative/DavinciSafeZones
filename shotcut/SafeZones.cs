@@ -18,6 +18,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Microsoft.Win32;
 using Condition = System.Windows.Automation.Condition;
 
 [assembly: AssemblyTitle("ShotcutSafeZones")]
@@ -140,22 +141,7 @@ class Player
     // Shotcut saves the player's zoom as soon as it changes. 0 is Zoom Fit.
     static bool Zoomed()
     {
-        string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            @"Meltytech\Shotcut\shotcut.ini");
-        try
-        {
-            string section = "";
-            using (var reader = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete)))
-                for (string line = reader.ReadLine(); line != null; line = reader.ReadLine())
-                {
-                    if (line.StartsWith("[")) section = line;
-                    if (section == "[player]" && line.StartsWith("zoom=")) return line != "zoom=0";
-                }
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        return false;
+        return (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Meltytech\Shotcut\player", "zoom", null) ?? "0").ToString() != "0";
     }
 
     // Hide behind other programs, and don't cover a Shotcut dialog that sits on the player.
