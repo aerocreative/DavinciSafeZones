@@ -18,6 +18,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Condition = System.Windows.Automation.Condition;
 
 [assembly: AssemblyTitle("ShotcutSafeZones")]
 [assembly: AssemblyProduct("ShotcutSafeZones")]
