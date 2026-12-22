@@ -264,7 +264,8 @@ static class Program
             string id = app[0];
             overlay.Add(id);
             var box = new CheckBox { Content = app[1], IsChecked = shown.Contains(id), Margin = new Thickness(0, 0, 0, 8) };
-            box.Click += delegate
+            // Checked and Unchecked also fire for screen readers. Click doesn't.
+            RoutedEventHandler toggled = delegate
             {
                 if (box.IsChecked == true) shown.Add(id); else shown.Remove(id);
                 changed.Set();
@@ -278,6 +279,8 @@ static class Program
                     MessageBox.Show("Couldn't save your choice for next time.\n\n" + error.Message, "ShotcutSafeZones");
                 }
             };
+            box.Checked += toggled;
+            box.Unchecked += toggled;
             rows.Children.Add(box);
         }
         rows.Children.Add(status);
