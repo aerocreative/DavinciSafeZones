@@ -122,3 +122,31 @@ jobs:
             gh release edit $resolve --latest --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE) { throw "The Resolve release is not marked as the latest" }
           }
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    continue-on-error: ${{ github.event_name == 'workflow_dispatch' && github.ref_name != 'main' }}
+    env:
+      SHOTCUT_URL: https://github.com/mltframework/shotcut/releases/download/v26.11.15/shotcut-macos-26.11.15.dmg
+      SHOTCUT_SHA256: 664c6ea4195d58dbf3fd43f3d74ae46d59b6310f9ac628d5e70a8e2786a4f80b
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build
+        run: bash shotcut/mac/build.sh
+      - name: Get Shotcut and check it is the real one
+        run: |
+          curl -fsSL "$SHOTCUT_URL" -o "$RUNNER_TEMP/shotcut.dmg"
+          echo "$SHOTCUT_SHA256  $RUNNER_TEMP/shotcut.dmg" | shasum -a 256 -c
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/shotcut.dmg" > /dev/null
+          cp -R "$RUNNER_TEMP/dmg/Shotcut.app" "$RUNNER_TEMP/"
+          codesign --verify --strict "$RUNNER_TEMP/Shotcut.app" && codesign -dv "$RUNNER_TEMP/Shotcut.app" 2>&1 | grep -E "Team|Identifier"
+      - name: Try the Shotcut version in Shotcut
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          xcrun swiftc -swift-version 5 shotcut/mac/test.swift -o "$RUNNER_TEMP/test"
+          "$RUNNER_TEMP/test" "$RUNNER_TEMP/Shotcut.app" dist/mac-shotcut/Applications/ShotcutSafeZones.app "$RUNNER_TEMP/shots" || failed=1
+          cd "$RUNNER_TEMP/shots"
+          for f in failed 1080x1920; do [ -f $f.png ] && sips -s format jpeg -s formatOptions 60 -Z 1300 $f.png --out $f.jpg > /dev/null && base64 -b 900 -i $f.jpg | sed "s/^/IMG$f /"; done
+          exit ${failed:-0}
