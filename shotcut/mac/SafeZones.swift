@@ -22,7 +22,9 @@ final class Player {
             AXUIElementSetMessagingTimeout(app, 1)
             shotcut = app
             video = nil
-            let windows = value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+            // Shotcut's window can be missing from the list of windows, so this asks for the main one too.
+            let main = value(app, kAXMainWindowAttribute)
+            let windows = (value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []) + (main == nil ? [] : [main as! AXUIElement])
             window = windows.first { (value($0, kAXTitleAttribute) as? String)?.hasSuffix(" - Shotcut") == true }
         }
         guard let shotcut, let window, let title = title() else { return (nil, "Can't find Shotcut's player.") }

@@ -11,6 +11,11 @@ func fail(_ reason: String) -> Never {
         var names: CFArray?, list: CFTypeRef?
         let one = AXUIElementCopyAttributeNames(root(name), &names).rawValue, two = AXUIElementCopyAttributeValue(root(name), kAXWindowsAttribute as CFString, &list).rawValue
         print("\(name): running \(started[name]!.isRunning), names \(one) \(names as? [String] ?? []), windows \(two)")
+        for part in [kAXWindowsAttribute, kAXChildrenAttribute, kAXMainWindowAttribute, kAXFocusedWindowAttribute, "AXChildrenInNavigationOrder"] {
+            let found = value(root(name), part)
+            let list = found as? [AXUIElement] ?? (found == nil ? [] : [found as! AXUIElement])
+            print("  \(part): " + list.map { text($0, kAXRoleAttribute) + " " + text($0, kAXTitleAttribute) }.joined(separator: ", "))
+        }
         for window in windows(name) {
             print("  window \(text(window, kAXTitleAttribute)) \(text(window, kAXSubroleAttribute))")
             for element in all(window).prefix(120) {
@@ -35,7 +40,10 @@ func root(_ name: String) -> AXUIElement { AXUIElementCreateApplication(started[
 func all(_ element: AXUIElement, _ depth: Int = 0) -> [AXUIElement] {
     [element] + (depth > 14 ? [] : (value(element, kAXChildrenAttribute) as? [AXUIElement] ?? []).flatMap { all($0, depth + 1) })
 }
-func windows(_ name: String) -> [AXUIElement] { value(root(name), kAXWindowsAttribute) as? [AXUIElement] ?? [] }
+func windows(_ name: String) -> [AXUIElement] {
+    let app = root(name), main = value(app, kAXMainWindowAttribute)
+    return (value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []) + (main == nil ? [] : [main as! AXUIElement])
+}
 func text(_ element: AXUIElement, _ name: String) -> String { value(element, name) as? String ?? "" }
 func run(_ name: String, _ app: String, _ arguments: [String] = []) {
     let process = Process()
