@@ -46,7 +46,7 @@ Shotcut on a Mac doesn't tell other apps where its player is, so you do this onc
 2. Drag it over the picture and pull its edges until it covers the whole picture. Leave out the black bars.
 3. Click **Done**.
 
-The overlay now moves along with Shotcut's window. The app remembers one spot for each window size, so it asks again the first time you use a new size. Line it up again yourself if you resize a panel inside Shotcut or switch between a vertical and a wide project, because the app can't notice that.
+The overlay now moves along with Shotcut's window. The app remembers one spot for each window size, so it asks again the first time you use a new size. It can't tell when the picture moves inside that window, for example when you resize a panel or switch from a vertical to a wide project. If the overlay is off, line it up again.
 
 ### Wide projects
 

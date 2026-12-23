@@ -167,7 +167,7 @@ jobs:
           xcrun swiftc -swift-version 5 shotcut/mac/test.swift -o "$RUNNER_TEMP/test"
           "$RUNNER_TEMP/test" "$RUNNER_TEMP/Shotcut.app" /Applications/ShotcutSafeZones.app "$RUNNER_TEMP/shots" || failed=1
           cd "$RUNNER_TEMP/shots"
-          for f in failed lineup 1080x1920; do [ -f $f.png ] && sips -s format jpeg -s formatOptions 60 -Z 1300 $f.png --out $f.jpg > /dev/null && base64 -b 900 -i $f.jpg | sed "s/^/IMG$f /"; done
+          for f in failed zoom 1080x1920; do [ -f $f.png ] && sips -s format jpeg -s formatOptions 60 -Z 1300 $f.png --out $f.jpg > /dev/null && base64 -b 900 -i $f.jpg | sed "s/^/IMG$f /"; done
           exit ${failed:-0}
       - name: Add the Mac installer to the release
         if: github.ref_type == 'tag'

@@ -178,7 +178,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // In a wider project, use the 9:16 crop in the middle.
         let width = min(area.width, area.height * 9 / 16), height = width * 16 / 9
         let picture = CGRect(x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height)
-        let text = "This won't show in your export. If you resize a panel in Shotcut, line it up again."
+        let text = "This won't show in your export. If it's off the picture, line it up again."
 
         // Hide behind other programs, and don't cover a Shotcut dialog that sits on the player.
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.Meltytech.Shotcut" || NSApp.isActive
