@@ -13,6 +13,23 @@ public static class Screen {
     [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int w, int h, bool draw);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    delegate bool Each(IntPtr window, IntPtr unused);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr unused);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder text, int size);
+    // Every visible window from front to back.
+    public static string List() {
+        var list = new System.Text.StringBuilder();
+        EnumWindows((window, unused) => {
+            Box box; int process; var type = new System.Text.StringBuilder(99);
+            if (!IsWindowVisible(window)) return true;
+            GetWindowRect(window, out box); GetWindowThreadProcessId(window, out process); GetClassName(window, type, 99);
+            list.AppendLine(process + " " + type + " " + box + " " + GetWindowLong(window, -20).ToString("x"));
+            return true;
+        }, IntPtr.Zero);
+        return list.ToString();
+    }
     // Where the test project's magenta picture is on the screen.
     public static Box Magenta(Bitmap shot) {
         var box = new Box { Left = int.MaxValue, Top = int.MaxValue };
@@ -40,6 +57,8 @@ function Shoot([string]$save) {
 function Wait([string]$what, [scriptblock]$check) {
     foreach ($try in 1..80) { $found = & $check; if ($found) { return $found }; Start-Sleep -Milliseconds 500 }
     Shoot "failed" | Out-Null
+    [Screen]::List() | Out-Host
+    Get-Process | ? MainWindowTitle | Format-Table Id, ProcessName, MainWindowTitle | Out-Host
     throw "Gave up waiting for: $what"
 }
 function Child($window, [string]$name) {
@@ -128,7 +147,12 @@ foreach ($case in "1080x1920 1", "1920x1080 1", "1080x1920 1.5") {
     [Screen]::ShowWindow($window, 9) | Out-Null
     Wait "the overlay to come back with Shotcut" { Shown } | Out-Null
     $other = Start-Process notepad -PassThru
+    $note = Wait "Notepad" { $other.Refresh(); if ($other.MainWindowHandle -ne 0) { $other.MainWindowHandle } }
+    $box = OverlayBox
+    [Screen]::MoveWindow($note, $box.Left - 150, $box.Top, 200, 200, $true) | Out-Null
     Wait "the overlay to hide behind another program" { -not (Shown) } | Out-Null
+    [Screen]::MoveWindow($note, $box.Left - 260, $box.Top, 200, 200, $true) | Out-Null
+    Wait "the overlay to come back next to another program" { Shown } | Out-Null
     $other | Stop-Process
 
     if ((Get-FileHash $project).Hash -ne $before) { throw "The project file changed" }

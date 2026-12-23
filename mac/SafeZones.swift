@@ -14,11 +14,11 @@ let editor = tool.replacingOccurrences(of: "SafeZones", with: "")
 // Premiere's name has the year in it.
 func isEditor(_ name: String?) -> Bool { name != nil && name!.contains(editor) && !name!.hasSuffix("SafeZones") }
 
-// The editor's visible windows from front to back, measured from the top left of the main screen.
-func editorWindows() -> [CGRect] {
+// Every program's visible windows from front to back, measured from the top left of the main screen.
+func windowsOnScreen() -> [(box: CGRect, editor: Bool)] {
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-    return list.filter { isEditor($0[kCGWindowOwnerName as String] as? String) && $0[kCGWindowLayer as String] as? Int == 0 }
-        .compactMap { CGRect(dictionaryRepresentation: $0[kCGWindowBounds as String] as! CFDictionary) }
+    return list.filter { $0[kCGWindowLayer as String] as? Int == 0 && $0[kCGWindowAlpha as String] as? Double != 0 }
+        .map { (CGRect(dictionaryRepresentation: $0[kCGWindowBounds as String] as! CFDictionary)!, isEditor($0[kCGWindowOwnerName as String] as? String)) }
 }
 
 // Shotcut saves the player's zoom as soon as it changes. 0 is Zoom Fit. Premiere doesn't tell.
@@ -121,7 +121,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     // The editor's main window is its biggest one.
-    func mainWindow() -> CGRect? { editorWindows().max { $0.width * $0.height < $1.width * $1.height } }
+    func mainWindow() -> CGRect? { windowsOnScreen().filter(\.editor).map(\.box).max { $0.width * $0.height < $1.width * $1.height } }
 
     func key(_ window: CGRect) -> String { "\(Int(window.width))x\(Int(window.height))" }
 
@@ -187,10 +187,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let picture = CGRect(x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height)
         let text = "This won't show in your export. If it's off the picture, line it up again."
 
-        // Hide behind other programs, and don't cover a dialog of the editor that sits on the picture.
-        let front = isEditor(NSWorkspace.shared.frontmostApplication?.localizedName) || NSApp.isActive
-        let covered = editorWindows().prefix { $0 != window }.contains { $0.intersects(picture) }
-        return (front && !covered ? picture : nil, text)
+        // Hide when another window covers the picture, such as a dialog of the editor or another program.
+        let covered = windowsOnScreen().prefix { !($0.editor && $0.box == window) }.contains { $0.box.intersects(picture) }
+        return (covered ? nil : picture, text)
     }
 }
 

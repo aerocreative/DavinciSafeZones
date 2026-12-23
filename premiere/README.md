@@ -34,7 +34,7 @@ macOS will say it can't check the installer, because it isn't signed with a paid
 
 On Windows, the overlay finds the Program Monitor by itself and stays on the picture when you move or resize things. On a Mac, you show it where the picture is, as described below.
 
-Clicks go through to Premiere. When another program is in front or a Premiere window covers the monitor, the overlay hides. Next time you open it, the same apps will be ticked.
+Clicks go through to Premiere. The overlay hides when another program or a Premiere window covers the picture. Next time you open it, the same apps will be ticked.
 
 Keep the Program Monitor's zoom on **Fit**. On Windows, the overlay hides if you pick a percentage and comes back when you return to Fit.
 
