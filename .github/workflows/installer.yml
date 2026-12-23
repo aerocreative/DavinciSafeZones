@@ -130,8 +130,7 @@ jobs:
           }
   mac:
     needs: build # which makes the release
-    # Blender's file is the same on every system, and Premiere has no Mac version.
-    if: ${{ !startsWith(github.ref_name, 'blender-') && !startsWith(github.ref_name, 'premiere-') }}
+    if: "!startsWith(github.ref_name, 'blender-')" # that one is the same file on every system
     runs-on: macos-15-intel # there are often no Apple silicon ones free
     timeout-minutes: 20
     continue-on-error: ${{ github.event_name == 'workflow_dispatch' && github.ref_name != 'main' }}
@@ -149,7 +148,7 @@ jobs:
           version=0.0.0
           if [ "$GITHUB_REF_TYPE" = tag ]; then version=${GITHUB_REF_NAME##*v}; fi
           mac/build.sh "$version"
-      - name: Install and update both
+      - name: Install and update all three
         run: mac/test-installers.sh
       - name: Try the Resolve version's window check
         run: |
@@ -168,7 +167,7 @@ jobs:
       - name: Try the Shotcut version in Shotcut
         run: |
           mkdir -p "$RUNNER_TEMP/shots"
-          xcrun swiftc -swift-version 5 shotcut/mac/test.swift -o "$RUNNER_TEMP/test"
+          xcrun swiftc -swift-version 5 mac/test-shotcut.swift -o "$RUNNER_TEMP/test"
           "$RUNNER_TEMP/test" "$RUNNER_TEMP/Shotcut.app" /Applications/ShotcutSafeZones.app "$RUNNER_TEMP/shots" || failed=1
           cd "$RUNNER_TEMP/shots"
           for f in failed 1080x1920 1920x1080; do [ -f $f.png ] && sips -s format jpeg -s formatOptions 60 -Z 1300 $f.png --out $f.jpg > /dev/null && base64 -b 900 -i $f.jpg | sed "s/^/IMG$f /"; done
@@ -178,5 +177,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          case $GITHUB_REF_NAME in shotcut-*) tool=ShotcutSafeZones;; *) tool=DavinciSafeZones;; esac
+          case $GITHUB_REF_NAME in shotcut-*) tool=ShotcutSafeZones;; premiere-*) tool=PremiereSafeZones;; *) tool=DavinciSafeZones;; esac
           gh release upload "$GITHUB_REF_NAME" "dist/$tool.pkg" "dist/$tool.pkg.sha256" --clobber --repo "$GITHUB_REPOSITORY"

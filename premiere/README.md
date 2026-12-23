@@ -8,7 +8,9 @@ It's a small app that runs next to Premiere and floats the overlay on top of the
 
 ## Install
 
-You need Premiere Pro in English, on 64-bit Windows 10 or 11. It has only been tested in Premiere Pro 2027 (27.0.1).
+You need Premiere Pro on 64-bit Windows 10 or 11 or on macOS 12 or newer. On Windows, Premiere has to be in English. I tested the Windows version in Premiere Pro 2027 (27.0.1). The Mac version is new and hasn't been tried with Premiere yet.
+
+### Windows
 
 1. Download `PremiereSafeZones-Setup.exe` from the newest [PremiereSafeZones release](https://github.com/aerocreative/SafeZonesOverlay/releases?q=PremiereSafeZones&expanded=true).
 2. Run it. You don't need admin rights.
@@ -17,23 +19,44 @@ Windows will probably stop you with "Windows protected your PC". That happens be
 
 To check the file before you run it, open PowerShell in your Downloads folder and type `Get-FileHash PremiereSafeZones-Setup.exe`. You should get the same code that's in the `.sha256` file on the release page. GitHub builds the installer from the code in this repository, and you can read [the build steps](../.github/workflows/installer.yml).
 
+### Mac
+
+1. Download `PremiereSafeZones.pkg` from the same page.
+2. Open it and follow the steps. It asks for your Mac password.
+
+macOS will say it can't check the installer, because it isn't signed with a paid Apple account. Close that message, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+
 ## Use
 
 1. Open your vertical sequence in Premiere, so it shows in the Program Monitor.
-2. Open PremiereSafeZones from the Start menu.
+2. Open PremiereSafeZones from the Start menu, or from Applications on a Mac.
 3. Tick the app you're posting to. You can tick more than one.
 
-The overlay finds the Program Monitor and stays on the picture when you move or resize things. Clicks go through to Premiere. When another program is in front or a Premiere window covers the monitor, the overlay hides. Next time you open it, the same apps will be ticked.
+On Windows, the overlay finds the Program Monitor by itself and stays on the picture when you move or resize things. On a Mac, you show it where the picture is, as described below.
 
-Keep the Program Monitor's zoom on **Fit**. If you pick a percentage, the overlay hides until you go back.
+Clicks go through to Premiere. When another program is in front or a Premiere window covers the monitor, the overlay hides. Next time you open it, the same apps will be ticked.
 
-In a wide sequence, the overlay sits on the vertical slice in the middle. That only works if the picture reaches the top and bottom of the Program Monitor, so make the panel wider if you see black bars there.
+Keep the Program Monitor's zoom on **Fit**. On Windows, the overlay hides if you pick a percentage and comes back when you return to Fit.
+
+### Line it up on a Mac
+
+You do this once:
+
+1. Click **Line up with the picture**. A see-through window appears.
+2. Drag it over the picture in the Program Monitor and pull its edges until it covers the whole picture. Leave out the black bars.
+3. Click **Done**.
+
+The overlay now moves along with Premiere's window. The app remembers one spot for each window size, so it asks again the first time you use a new size. It can't tell when the picture moves inside that window, for example when you resize a panel, change the zoom or switch from a vertical to a wide sequence. If the overlay is off, line it up again.
+
+### Wide sequences
+
+In a wide sequence, the overlay sits on the vertical slice in the middle. On Windows that only works if the picture reaches the top and bottom of the Program Monitor, so make the panel wider if you see black bars there.
 
 ## Update or remove
 
 To update, close PremiereSafeZones and run the newer installer. It keeps your settings.
 
-To remove it, go to **Settings > Apps > Installed apps**.
+To remove it on Windows, go to **Settings > Apps > Installed apps**. On a Mac, drag PremiereSafeZones from Applications to the Trash.
 
 ## The pictures
 

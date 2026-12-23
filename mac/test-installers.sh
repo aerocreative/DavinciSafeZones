@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs, updates and removes both packages. It changes /Applications, so GitHub runs it.
+# Installs and updates the packages. It changes /Applications, so GitHub runs it.
 set -euxo pipefail
 support="/Library/Application Support/Blackmagic Design/DaVinci Resolve"
 plugins="$support/Workflow Integration Plugins"
@@ -17,10 +17,12 @@ for picture in tiktok reels shorts; do cmp "overlays/$picture.png" "$support/Dav
 [ "$(stat -f %Lp "$plugins")" = 777 ] # other plugins still install here
 [ "$(stat -f %Lp "$support")" = 777 ]
 
-install dist/ShotcutSafeZones.pkg
-app=/Applications/ShotcutSafeZones.app
-codesign --verify --strict "$app"
-lipo "$app/Contents/MacOS/ShotcutSafeZones" -verify_arch arm64 x86_64
-echo "old version" | sudo tee "$app/Contents/Resources/tiktok.png"
-install dist/ShotcutSafeZones.pkg
-codesign --verify --strict "$app"
+for name in ShotcutSafeZones PremiereSafeZones; do
+  install dist/$name.pkg
+  app=/Applications/$name.app
+  codesign --verify --strict "$app"
+  lipo "$app/Contents/MacOS/$name" -verify_arch arm64 x86_64
+  echo "old version" | sudo tee "$app/Contents/Resources/tiktok.png"
+  install dist/$name.pkg
+  codesign --verify --strict "$app"
+done

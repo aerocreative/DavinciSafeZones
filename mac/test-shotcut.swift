@@ -115,7 +115,7 @@ func drag(from: CGPoint, to: CGPoint) {
 }
 // Lines the overlay up with the mouse, the way a person does.
 func lineUp(_ picture: CGRect) {
-    press("Line up with the player")
+    press("Line up with the picture")
     let start = wait("the line-up window") { ours("Cover the picture with this window") }
     drag(from: CGPoint(x: start.midX, y: start.midY), to: CGPoint(x: start.midX + picture.minX - start.minX, y: start.midY + picture.minY - start.minY))
     let moved = ours("Cover the picture with this window")!, corner = CGPoint(x: moved.maxX - 2, y: moved.maxY - 2)
