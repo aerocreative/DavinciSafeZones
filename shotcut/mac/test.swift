@@ -98,6 +98,7 @@ func checkPosition(_ when: String, _ picture: CGRect) {
 }
 func front(_ name: String) { NSRunningApplication(processIdentifier: process(name))!.activate(options: .activateIgnoringOtherApps) }
 
+setvbuf(stdout, nil, _IOLBF, 0)
 print("allowed to use accessibility: \(AXIsProcessTrusted())")
 for size in ["1080x1920", "1920x1080"] {
     let sides = size.split(separator: "x")
@@ -119,11 +120,13 @@ for size in ["1080x1920", "1920x1080"] {
     video.forEach { print("player: \(text($0, kAXIdentifierAttribute)) \(text($0, kAXRoleAttribute))") }
     wait("the picture", magenta)
     pause(3)
+    let picture = magenta()!
 
     run("ours", ourApp)
-    wait("the panel") { windows("ours").first }
+    let panel = wait("the panel") { windows("ours").first }
+    var corner = CGPoint(x: 1500, y: 760) // off the player
+    AXUIElementSetAttributeValue(panel, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &corner)!)
     if overlay() != nil { fail("the overlay is on before anything is ticked") }
-    let picture = magenta()!
     ["TikTok", "Instagram Reels", "YouTube Shorts"].forEach(press)
     wait("the overlay", shown)
     checkPosition("\(size), first shown", picture)
