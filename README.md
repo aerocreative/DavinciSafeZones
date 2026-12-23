@@ -2,7 +2,7 @@
 
 An overlay for DaVinci Resolve that shows where TikTok, Instagram Reels and YouTube Shorts will cover your vertical video. Turn it on while you edit and you can see if a title is about to end up under the like button.
 
-Editing in Shotcut? Use [ShotcutSafeZones](shotcut/README.md).
+Editing in something else? There's [ShotcutSafeZones](shotcut/README.md) for Shotcut and [BlenderSafeZones](blender/README.md) for Blender's video editor.
 
 ![TikTok, Reels and Shorts](preview.png)
 
@@ -10,9 +10,11 @@ The overlay floats on top of Resolve's viewer. It's never on your timeline, so i
 
 ## Install
 
-You need Windows and DaVinci Resolve Studio. The free version of Resolve can't run workflow integrations.
+You need DaVinci Resolve Studio on Windows or a Mac. The free version of Resolve can't run workflow integrations.
 
-1. Download `DavinciSafeZones-Setup.exe` from the [latest release](https://github.com/aerocreative/davincisafezones/releases/latest).
+### Windows
+
+1. Download `DavinciSafeZones-Setup.exe` from the [latest release](https://github.com/aerocreative/SafeZonesOverlay/releases/latest).
 2. Run it. You don't need admin rights.
 3. Restart Resolve.
 
@@ -20,27 +22,41 @@ Windows will probably stop you with "Windows protected your PC". That happens be
 
 To check the file before you run it, open PowerShell in your Downloads folder and type `Get-FileHash DavinciSafeZones-Setup.exe`. You should get the same code that's in the `.sha256` file on the release page. GitHub builds the installer from the code in this repository, and you can read [the build steps](.github/workflows/installer.yml).
 
+### Mac
+
+The Mac version hasn't been tried in Resolve on a real Mac yet. If something looks wrong, please [report it](https://github.com/aerocreative/SafeZonesOverlay/issues).
+
+1. Download `DavinciSafeZones.pkg` from the [latest release](https://github.com/aerocreative/SafeZonesOverlay/releases/latest).
+2. Open it and follow the steps. It asks for your Mac password, because Resolve's plugins are shared by everyone who uses the Mac.
+3. Restart Resolve.
+
+macOS will say it can't check the installer, because it isn't signed with a paid Apple account. Close that message, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+
+You need Resolve from Blackmagic Design's website. The installer doesn't support the one from the App Store.
+
 ## Use
 
 1. Open a vertical project, then go to **Workspace > Workflow Integrations > DavinciSafeZones**.
 2. Tick the app you're posting to. You can tick more than one.
 3. Untick it when you want a clear view again.
 
-The overlay finds the picture in the viewer and stays on it when you switch pages or resize a panel. Clicks go through to Resolve. The overlay hides on the Media page and whenever another program is in front. Next time you open it, the same apps will be ticked.
+On Windows, the overlay finds the picture in the viewer and stays on it when you switch pages or resize a panel. Clicks go through to Resolve. The overlay hides on the Media page and whenever another program is in front. Next time you open it, the same apps will be ticked.
 
 Keep the viewer's zoom on **Fit**. Resolve doesn't report how far you've dragged a zoomed picture, so the overlay can end up in the wrong place. If you zoom in far enough that the picture no longer fits, the overlay hides until you go back to Fit.
 
-If the overlay lands in the wrong place, line it up yourself:
+On a Mac, the overlay can't find the viewer by itself, so you line it up. You can also do that on Windows if the overlay lands in the wrong place:
 
-1. Untick **Snap to the viewer**.
+1. On Windows, untick **Snap to the viewer**.
 2. Click **Line up with the viewer**. A see-through window opens.
 3. Move and resize that window until it covers the picture, then click **Done**.
 
-You'll need to do this once for each Resolve page you use.
+You'll need to do this once for each Resolve page you use, and again if you resize the viewer.
 
 ## Update or remove
 
-To update, run the newer installer and restart Resolve. It keeps your settings. To remove it, go to **Settings > Apps > Installed apps** in Windows.
+To update, run the newer installer and restart Resolve. It keeps your settings.
+
+To remove it on Windows, go to **Settings > Apps > Installed apps**. On a Mac, open Finder, press Shift-Command-G, paste `/Library/Application Support/Blackmagic Design/DaVinci Resolve` and delete the `DavinciSafeZones` folder and `Workflow Integration Plugins/DavinciSafeZones.lua`.
 
 ## The pictures
 

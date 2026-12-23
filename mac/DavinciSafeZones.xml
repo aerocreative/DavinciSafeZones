@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>DavinciSafeZones</title>
+  <options customize="never" require-scripts="true" hostArchitectures="arm64,x86_64"/>
+  <domains enable_localSystem="true"/>
+  <installation-check script="check()"/>
+  <script>
+    function check() {
+      if (system.files.fileExistsAtPath("/Applications/DaVinci Resolve/DaVinci Resolve.app")) return true;
+      my.result.type = "Fatal";
+      my.result.title = "DaVinci Resolve isn't in your Applications folder";
+      my.result.message = "Install DaVinci Resolve Studio from Blackmagic Design's website first, then run this installer again.";
+      return false;
+    }
+  </script>
+  <choices-outline><line choice="all"/></choices-outline>
+  <choice id="all"><pkg-ref id="com.aerocreative.DavinciSafeZones"/></choice>
+  <pkg-ref id="com.aerocreative.DavinciSafeZones">DavinciSafeZones.pkg</pkg-ref>
+</installer-gui-script>

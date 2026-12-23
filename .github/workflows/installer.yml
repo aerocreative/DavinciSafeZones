@@ -1,10 +1,10 @@
-# Builds both installers from this repository's files. Each tool has its own releases:
-# a tag such as v1.0.0 publishes DavinciSafeZones, and shotcut-v1.0.0 publishes ShotcutSafeZones.
+# Builds the installers from this repository's files. Each tool has its own releases: a tag such as
+# v1.0.0 publishes DavinciSafeZones, shotcut-v1.0.0 ShotcutSafeZones and blender-v1.0.0 BlenderSafeZones.
 name: Installer
 on:
   push:
     branches: [main]
-    tags: ["v*", "shotcut-v*"]
+    tags: ["v*", "shotcut-v*", "blender-v*"]
   workflow_dispatch: # to try unfinished work on another branch
 permissions:
   contents: read
@@ -38,14 +38,18 @@ jobs:
           Start-Process $setup -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$env:RUNNER_TEMP\inno"
       - name: Build
         run: |
-          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME -replace "^(shotcut-)?v" } else { "0.0.0" }
+          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME -replace "^.*v" } else { "0.0.0" }
           ./shotcut/build.ps1
           foreach ($script in "installer.iss", "shotcut\installer.iss") {
             & "$env:RUNNER_TEMP\inno\ISCC.exe" "/DVersion=$version" $script
             if ($LASTEXITCODE) { throw "$script did not build" }
           }
-          foreach ($setup in Get-ChildItem dist\*-Setup.exe) {
-            "$((Get-FileHash $setup).Hash.ToLower())  $($setup.Name)" | Tee-Object "$setup.sha256"
+          New-Item -ItemType Directory dist\blender | Out-Null
+          Copy-Item blender\__init__.py, overlays\*.png dist\blender
+          (Get-Content blender\blender_manifest.toml) -replace '^version = .*', "version = `"$version`"" | Set-Content dist\blender\blender_manifest.toml
+          Compress-Archive dist\blender\* dist\BlenderSafeZones.zip
+          foreach ($file in Get-ChildItem dist\*-Setup.exe, dist\*.zip) {
+            "$((Get-FileHash $file).Hash.ToLower())  $($file.Name)" | Tee-Object "$file.sha256"
           }
       - name: Install, update and uninstall the Resolve version
         run: |
@@ -104,21 +108,72 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tool = if ($env:GITHUB_REF_NAME.StartsWith("shotcut-")) { "ShotcutSafeZones" } else { "DavinciSafeZones" }
-          $files = (Get-ChildItem "dist/$tool-Setup.exe*").FullName
+          $tool = switch -Wildcard ($env:GITHUB_REF_NAME) { "shotcut-*" { "ShotcutSafeZones" } "blender-*" { "BlenderSafeZones" } default { "DavinciSafeZones" } }
+          $files = (Get-ChildItem "dist/$tool-Setup.exe*", "dist/$tool.zip*").FullName
           gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
             # The release was made on github.com, which also made the tag.
             gh release upload $env:GITHUB_REF_NAME @files --clobber --repo $env:GITHUB_REPOSITORY
           } else {
-            $options = @("--verify-tag", "--title", "$tool $($env:GITHUB_REF_NAME -replace '^(shotcut-)?v')", "--generate-notes")
-            if ($env:GITHUB_REF_NAME.Contains("-")) { $options += "--prerelease" }
+            $options = @("--verify-tag", "--title", "$tool $($env:GITHUB_REF_NAME -replace '^.*v')", "--generate-notes")
+            if ($env:GITHUB_REF_NAME -match "v[^v]*-") { $options += "--prerelease" }
             gh release create $env:GITHUB_REF_NAME @files --repo $env:GITHUB_REPOSITORY @options
           }
           if ($LASTEXITCODE) { throw "The release was not published" }
-          if ($tool -eq "ShotcutSafeZones") {
+          if ($tool -ne "DavinciSafeZones") {
             # GitHub marks one release as the latest. The Resolve guide links to it.
             $resolve = gh release list --repo $env:GITHUB_REPOSITORY --exclude-pre-releases --exclude-drafts --limit 100 --json tagName --jq '[.[].tagName | select(startswith("v"))][0]'
             gh release edit $resolve --latest --repo $env:GITHUB_REPOSITORY
             if ($LASTEXITCODE) { throw "The Resolve release is not marked as the latest" }
           }
+  mac:
+    needs: build # which makes the release
+    if: "!startsWith(github.ref_name, 'blender-')" # that one is the same file on every system
+    runs-on: macos-15-intel # there are often no Apple silicon ones free
+    timeout-minutes: 20
+    continue-on-error: ${{ github.event_name == 'workflow_dispatch' && github.ref_name != 'main' }}
+    permissions:
+      contents: write # to add to the release
+    env:
+      SHOTCUT_URL: https://github.com/mltframework/shotcut/releases/download/v26.11.15/shotcut-macos-26.11.15.dmg
+      SHOTCUT_SHA256: 664c6ea4195d58dbf3fd43f3d74ae46d59b6310f9ac628d5e70a8e2786a4f80b
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          version=0.0.0
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version=${GITHUB_REF_NAME##*v}; fi
+          mac/build.sh "$version"
+      - name: Install and update both
+        run: mac/test-installers.sh
+      - name: Try the Resolve version's window check
+        run: |
+          brew install luajit > /dev/null 2>&1
+          open -a TextEdit && sleep 5
+          [ "$(luajit mac/test-front.lua DavinciSafeZones.lua TextEdit)" = true ]
+          [ "$(luajit mac/test-front.lua DavinciSafeZones.lua Resolve)" = false ]
+          pkill TextEdit
+      - name: Get Shotcut and check it is the real one
+        run: |
+          curl -fsSL "$SHOTCUT_URL" -o "$RUNNER_TEMP/shotcut.dmg"
+          echo "$SHOTCUT_SHA256  $RUNNER_TEMP/shotcut.dmg" | shasum -a 256 -c
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/shotcut.dmg" > /dev/null
+          cp -R "$RUNNER_TEMP/dmg/Shotcut.app" "$RUNNER_TEMP/"
+          codesign --verify --strict "$RUNNER_TEMP/Shotcut.app" && codesign -dv "$RUNNER_TEMP/Shotcut.app" 2>&1 | grep -E "Team|Identifier"
+      - name: Try the Shotcut version in Shotcut
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          xcrun swiftc -swift-version 5 shotcut/mac/test.swift -o "$RUNNER_TEMP/test"
+          "$RUNNER_TEMP/test" "$RUNNER_TEMP/Shotcut.app" /Applications/ShotcutSafeZones.app "$RUNNER_TEMP/shots" || failed=1
+          cd "$RUNNER_TEMP/shots"
+          for f in failed 1080x1920 1920x1080; do [ -f $f.png ] && sips -s format jpeg -s formatOptions 60 -Z 1300 $f.png --out $f.jpg > /dev/null && base64 -b 900 -i $f.jpg | sed "s/^/IMG$f /"; done
+          exit ${failed:-0}
+      - name: Add the Mac installer to the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case $GITHUB_REF_NAME in shotcut-*) tool=ShotcutSafeZones;; *) tool=DavinciSafeZones;; esac
+          gh release upload "$GITHUB_REF_NAME" "dist/$tool.pkg" "dist/$tool.pkg.sha256" --clobber --repo "$GITHUB_REPOSITORY"
