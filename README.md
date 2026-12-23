@@ -18,13 +18,13 @@ You need DaVinci Resolve Studio on Windows or a Mac. The free version of Resolve
 2. Run it. You don't need admin rights.
 3. Restart Resolve.
 
-Windows will probably stop you with "Windows protected your PC". That happens because the installer isn't signed, and signing certificates cost money. Click **More info**, then **Run anyway**.
+Windows will probably stop you with "Windows protected your PC". The installer isn't signed, because signing certificates cost money. Click **More info**, then **Run anyway**.
 
 To check the file before you run it, open PowerShell in your Downloads folder and type `Get-FileHash DavinciSafeZones-Setup.exe`. You should get the same code that's in the `.sha256` file on the release page. GitHub builds the installer from the code in this repository, and you can read [the build steps](.github/workflows/installer.yml).
 
 ### Mac
 
-The Mac version hasn't been tried in Resolve on a real Mac yet. If something looks wrong, please [report it](https://github.com/aerocreative/SafeZonesOverlay/issues).
+Nobody has tried the Mac version in Resolve on a real Mac yet. If something looks wrong, please [report it](https://github.com/aerocreative/SafeZonesOverlay/issues).
 
 1. Download `DavinciSafeZones.pkg` from the [latest release](https://github.com/aerocreative/SafeZonesOverlay/releases/latest).
 2. Open it and follow the steps. It asks for your Mac password, because Resolve's plugins are shared by everyone who uses the Mac.
@@ -40,7 +40,7 @@ You need Resolve from Blackmagic Design's website. The installer doesn't support
 2. Tick the app you're posting to. You can tick more than one.
 3. Untick it when you want a clear view again.
 
-On Windows, the overlay finds the picture in the viewer and stays on it when you switch pages or resize a panel. Clicks go through to Resolve. The overlay hides on the Media page and when another program covers the viewer. Next time you open it, the same apps will be ticked.
+On Windows, the overlay finds the picture in the viewer and stays on it when you switch pages or resize a panel. Clicks go through to Resolve. The overlay hides on the Media page and when another program covers the viewer. It remembers which apps you ticked.
 
 Keep the viewer's zoom on **Fit**. Resolve doesn't report how far you've dragged a zoomed picture, so the overlay can end up in the wrong place. If you zoom in far enough that the picture no longer fits, the overlay hides until you go back to Fit.
 
@@ -62,7 +62,7 @@ To remove it on Windows, go to **Settings > Apps > Installed apps**. On a Mac, o
 
 There's one transparent 1080x1920 PNG per app in `overlays/`. The icons are original drawings that resemble the ones in each app. TikTok, Instagram and YouTube have nothing to do with this project.
 
-None of the three publishes where its buttons sit on a normal post, and the layout shifts with your phone and the length of your caption. Treat the overlay as a close guide and leave some room around it. The positions were set on 2026-12-22:
+None of the three publishes where its buttons sit on a normal post, and the layout shifts with your phone and the length of your caption. Treat the overlay as a close guide and leave some room around it. These positions are from 2026-12-22:
 
 | App | Taken from a source | Estimated |
 |---|---|---|

@@ -15,7 +15,7 @@ You need Shotcut 26.11.15 or newer, on 64-bit Windows 10 or 11 or on macOS 12 or
 1. Download `ShotcutSafeZones-Setup.exe` from the newest [ShotcutSafeZones release](https://github.com/aerocreative/SafeZonesOverlay/releases?q=ShotcutSafeZones&expanded=true).
 2. Run it. You don't need admin rights.
 
-Windows will probably stop you with "Windows protected your PC". That happens because the installer isn't signed, and signing certificates cost money. Click **More info**, then **Run anyway**.
+Windows will probably stop you with "Windows protected your PC". The installer isn't signed, because signing certificates cost money. Click **More info**, then **Run anyway**.
 
 To check the file before you run it, open PowerShell in your Downloads folder and type `Get-FileHash ShotcutSafeZones-Setup.exe`. You should get the same code that's in the `.sha256` file on the release page. GitHub builds the installer from the code in this repository, and you can read [the build steps](../.github/workflows/installer.yml).
 
@@ -32,15 +32,15 @@ macOS will say it can't check the installer, because it isn't signed with a paid
 2. Open ShotcutSafeZones from the Start menu, or from Applications on a Mac.
 3. Tick the app you're posting to. You can tick more than one.
 
-On Windows, the overlay finds Shotcut's player by itself and stays on the picture when you move or resize things. On a Mac, you show it where the picture is, as described below.
+On Windows, the overlay finds Shotcut's player by itself and stays on the picture when you move or resize things. On a Mac, you [line it up yourself](#line-it-up-on-a-mac).
 
-Clicks go through to Shotcut. The overlay hides when another program or a Shotcut window covers the picture. Next time you open it, the same apps will be ticked.
+Clicks go through to Shotcut. The overlay hides when another program or a Shotcut window covers the picture. It remembers which apps you ticked.
 
 Keep the player on **Zoom Fit**. If you zoom in or out, the overlay hides until you go back.
 
 ### Line it up on a Mac
 
-Shotcut on a Mac doesn't tell other apps where its player is, so you do this once:
+Shotcut on a Mac doesn't tell other apps where its player is, so you show the overlay where to go:
 
 1. Click **Line up with the picture**. A see-through window appears.
 2. Drag it over the picture and pull its edges until it covers the whole picture. Leave out the black bars.

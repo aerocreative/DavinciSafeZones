@@ -8,14 +8,14 @@ It's a small app that runs next to Premiere and floats the overlay on top of the
 
 ## Install
 
-You need Premiere Pro on 64-bit Windows 10 or 11 or on macOS 12 or newer. On Windows, Premiere has to be in English. The Windows version was tested in Premiere Pro 2027 (27.0.1). The Mac version is new and hasn't been tried with Premiere yet.
+You need Premiere Pro on 64-bit Windows 10 or 11 or on macOS 12 or newer. On Windows, Premiere has to be in English. The Windows version was tested in Premiere Pro 2027 (27.0.1). Nobody has tried the Mac version with Premiere yet.
 
 ### Windows
 
 1. Download `PremiereSafeZones-Setup.exe` from the newest [PremiereSafeZones release](https://github.com/aerocreative/SafeZonesOverlay/releases?q=PremiereSafeZones&expanded=true).
 2. Run it. You don't need admin rights.
 
-Windows will probably stop you with "Windows protected your PC". That happens because the installer isn't signed, and signing certificates cost money. Click **More info**, then **Run anyway**.
+Windows will probably stop you with "Windows protected your PC". The installer isn't signed, because signing certificates cost money. Click **More info**, then **Run anyway**.
 
 To check the file before you run it, open PowerShell in your Downloads folder and type `Get-FileHash PremiereSafeZones-Setup.exe`. You should get the same code that's in the `.sha256` file on the release page. GitHub builds the installer from the code in this repository, and you can read [the build steps](../.github/workflows/installer.yml).
 
@@ -32,15 +32,15 @@ macOS will say it can't check the installer, because it isn't signed with a paid
 2. Open PremiereSafeZones from the Start menu, or from Applications on a Mac.
 3. Tick the app you're posting to. You can tick more than one.
 
-On Windows, the overlay finds the Program Monitor by itself and stays on the picture when you move or resize things. On a Mac, you show it where the picture is, as described below.
+On Windows, the overlay finds the Program Monitor by itself and stays on the picture when you move or resize things. On a Mac, you [line it up yourself](#line-it-up-on-a-mac).
 
-Clicks go through to Premiere. The overlay hides when another program or a Premiere window covers the picture. Next time you open it, the same apps will be ticked.
+Clicks go through to Premiere. The overlay hides when another program or a Premiere window covers the picture. It remembers which apps you ticked.
 
 Keep the Program Monitor's zoom on **Fit**. On Windows, the overlay hides if you pick a percentage and comes back when you return to Fit.
 
 ### Line it up on a Mac
 
-You do this once:
+The Mac version can't find the Program Monitor, so you show it where to go:
 
 1. Click **Line up with the picture**. A see-through window appears.
 2. Drag it over the picture in the Program Monitor and pull its edges until it covers the whole picture. Leave out the black bars.
