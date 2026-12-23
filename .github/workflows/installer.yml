@@ -1,9 +1,10 @@
-# Builds both installers from this repository's files. A version tag such as v1.0.0 also publishes them.
+# Builds both installers from this repository's files. Each tool has its own releases:
+# a tag such as v1.0.0 publishes DavinciSafeZones, and shotcut-v1.0.0 publishes ShotcutSafeZones.
 name: Installer
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ["v*", "shotcut-v*"]
   workflow_dispatch: # to try unfinished work on another branch
 permissions:
   contents: read
@@ -37,7 +38,7 @@ jobs:
           Start-Process $setup -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$env:RUNNER_TEMP\inno"
       - name: Build
         run: |
-          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0" }
+          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME -replace "^(shotcut-)?v" } else { "0.0.0" }
           ./shotcut/build.ps1
           foreach ($script in "installer.iss", "shotcut\installer.iss") {
             & "$env:RUNNER_TEMP\inno\ISCC.exe" "/DVersion=$version" $script
@@ -103,14 +104,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $files = (Get-ChildItem dist/*-Setup.exe, dist/*-Setup.exe.sha256).FullName
+          $tool = if ($env:GITHUB_REF_NAME.StartsWith("shotcut-")) { "ShotcutSafeZones" } else { "DavinciSafeZones" }
+          $files = (Get-ChildItem "dist/$tool-Setup.exe*").FullName
           gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
             # The release was made on github.com, which also made the tag.
             gh release upload $env:GITHUB_REF_NAME @files --clobber --repo $env:GITHUB_REPOSITORY
           } else {
-            $options = @("--verify-tag", "--title", "DavinciSafeZones $env:GITHUB_REF_NAME", "--generate-notes")
+            $options = @("--verify-tag", "--title", "$tool $($env:GITHUB_REF_NAME -replace '^(shotcut-)?v')", "--generate-notes")
             if ($env:GITHUB_REF_NAME.Contains("-")) { $options += "--prerelease" }
             gh release create $env:GITHUB_REF_NAME @files --repo $env:GITHUB_REPOSITORY @options
           }
           if ($LASTEXITCODE) { throw "The release was not published" }
+          if ($tool -eq "ShotcutSafeZones") {
+            # GitHub marks one release as the latest. The Resolve guide links to it.
+            $resolve = gh release list --repo $env:GITHUB_REPOSITORY --exclude-pre-releases --exclude-drafts --limit 100 --json tagName --jq '[.[].tagName | select(startswith("v"))][0]'
+            gh release edit $resolve --latest --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE) { throw "The Resolve release is not marked as the latest" }
+          }

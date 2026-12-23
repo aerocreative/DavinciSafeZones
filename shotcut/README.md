@@ -10,7 +10,7 @@ It's a small app that runs next to Shotcut and floats the overlay on top of Shot
 
 You need 64-bit Windows 10 or 11 and Shotcut 26.11.15 or newer. In Shotcut 26.9 and 26.10 the timeline gets slow while an app like this one is running, and 26.11.15 fixed that.
 
-1. Download `ShotcutSafeZones-Setup.exe` from the [latest release](https://github.com/aerocreative/davincisafezones/releases/latest).
+1. Download `ShotcutSafeZones-Setup.exe` from the newest [ShotcutSafeZones release](https://github.com/aerocreative/davincisafezones/releases?q=ShotcutSafeZones&expanded=true).
 2. Run it. You don't need admin rights.
 
 Windows will probably stop you with "Windows protected your PC". That happens because the installer isn't signed, and signing certificates cost money. Click **More info**, then **Run anyway**.
