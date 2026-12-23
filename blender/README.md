@@ -10,7 +10,7 @@ Blender draws the overlay on top of the Video Sequencer's preview, the same way 
 
 You need Blender 4.2 or newer, on Windows or a Mac. It has only been tested in Blender 5.3.1 on Windows.
 
-1. Download `BlenderSafeZones.zip` from the newest [BlenderSafeZones release](https://github.com/aerocreative/davincisafezones/releases?q=BlenderSafeZones&expanded=true). Don't unzip it.
+1. Download `BlenderSafeZones.zip` from the newest [BlenderSafeZones release](https://github.com/aerocreative/SafeZonesOverlay/releases?q=BlenderSafeZones&expanded=true). Don't unzip it.
 2. Drag the zip into Blender's window and click **OK**.
 
 If dragging doesn't work, go to **Edit > Preferences > Add-ons**, open the menu in the top right corner and pick **Install from Disk**.

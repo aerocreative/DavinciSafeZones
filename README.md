@@ -12,7 +12,7 @@ The overlay floats on top of Resolve's viewer. It's never on your timeline, so i
 
 You need Windows and DaVinci Resolve Studio. The free version of Resolve can't run workflow integrations.
 
-1. Download `DavinciSafeZones-Setup.exe` from the [latest release](https://github.com/aerocreative/davincisafezones/releases/latest).
+1. Download `DavinciSafeZones-Setup.exe` from the [latest release](https://github.com/aerocreative/SafeZonesOverlay/releases/latest).
 2. Run it. You don't need admin rights.
 3. Restart Resolve.
 

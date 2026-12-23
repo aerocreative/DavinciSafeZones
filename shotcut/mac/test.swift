@@ -5,8 +5,8 @@ import AppKit
 let shotcutApp = CommandLine.arguments[1], ourApp = CommandLine.arguments[2], folder = CommandLine.arguments[3]
 var started: [String: Process] = [:]
 
-func fail(_ text: String) -> Never {
-    print("FAILED: \(text)")
+func fail(_ reason: String) -> Never {
+    print("FAILED: \(reason)")
     for name in started.keys {
         var names: CFArray?, list: CFTypeRef?
         let one = AXUIElementCopyAttributeNames(root(name), &names).rawValue, two = AXUIElementCopyAttributeValue(root(name), kAXWindowsAttribute as CFString, &list).rawValue
