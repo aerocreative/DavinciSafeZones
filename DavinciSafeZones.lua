@@ -299,6 +299,7 @@ end
 
 local page, framing, unsaved = nil, false, false
 local viewer, zoom, timeline, seen
+local behind = false
 local ticks, misses = 0, 0
 
 local function Touch(a, b)
@@ -337,8 +338,11 @@ local function InSight()
     local ours, front = ffi.new("unsigned long[1]"), ffi.new("unsigned long[1]")
     user32.GetWindowThreadProcessId(window, ours)
     user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), front)
-    if ours[0] == front[0] then return true end
-    return snap and viewer ~= nil and not Covered(window, ours[0])
+    local was_behind = behind
+    behind = ours[0] ~= front[0]
+    if not behind then return true end
+    -- Resolve hides the overlay when another program comes to the front. Saying no once gets it shown again.
+    return was_behind and snap and viewer ~= nil and not Covered(window, ours[0])
 end
 
 local function Forget()
