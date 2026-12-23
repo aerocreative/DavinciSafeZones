@@ -127,6 +127,7 @@ jobs:
             if ($LASTEXITCODE) { throw "The Resolve release is not marked as the latest" }
           }
   mac:
+    needs: build # which makes the release
     if: "!startsWith(github.ref_name, 'blender-')" # that one is the same file on every system
     runs-on: macos-15-intel # there are often no Apple silicon ones free
     timeout-minutes: 20
@@ -167,7 +168,7 @@ jobs:
           xcrun swiftc -swift-version 5 shotcut/mac/test.swift -o "$RUNNER_TEMP/test"
           "$RUNNER_TEMP/test" "$RUNNER_TEMP/Shotcut.app" /Applications/ShotcutSafeZones.app "$RUNNER_TEMP/shots" || failed=1
           cd "$RUNNER_TEMP/shots"
-          for f in failed zoom 1080x1920; do [ -f $f.png ] && sips -s format jpeg -s formatOptions 60 -Z 1300 $f.png --out $f.jpg > /dev/null && base64 -b 900 -i $f.jpg | sed "s/^/IMG$f /"; done
+          for f in failed 1080x1920 1920x1080; do [ -f $f.png ] && sips -s format jpeg -s formatOptions 60 -Z 1300 $f.png --out $f.jpg > /dev/null && base64 -b 900 -i $f.jpg | sed "s/^/IMG$f /"; done
           exit ${failed:-0}
       - name: Add the Mac installer to the release
         if: github.ref_type == 'tag'

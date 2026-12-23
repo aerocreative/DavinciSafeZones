@@ -138,8 +138,6 @@ func pickZoom(_ button: AXUIElement, _ item: Int) {
     for key in Array(repeating: CGKeyCode(125), count: item) + [36] { // down, then return
         for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down)!.post(tap: .cghidEventTap); pause(0.1) }
     }
-    pause(1)
-    print("zoom setting: \(CFPreferencesAppSynchronize("com.meltytech.Shotcut" as CFString)) \(CFPreferencesCopyAppValue("player.zoom" as CFString, "com.meltytech.Shotcut" as CFString) as Any)")
 }
 func front(_ name: String) { NSRunningApplication(processIdentifier: process(name))!.activate(options: .activateIgnoringOtherApps) }
 
@@ -193,6 +191,7 @@ for size in ["1080x1920", "1920x1080"] {
     press("TikTok")
     wait("the overlay", shown)
     checkPosition("\(size), after a move", moved)
+    let spot = overlay()
     press("TikTok")
     AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &new)!)
     pause(3)
@@ -206,7 +205,7 @@ for size in ["1080x1920", "1920x1080"] {
     AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &old)!)
     pause(3)
     // Shotcut can lay out its panels a little differently this time, so only the memory is checked.
-    if overlay() != moved { fail("the overlay forgot its old spot: \(moved), now \(overlay() as Any)") }
+    if overlay() != spot { fail("the overlay forgot its old spot: \(spot as Any), now \(overlay() as Any)") }
 
     guard let zoom = all(window).first(where: { text($0, kAXHelpAttribute) == "Toggle zoom" || text($0, kAXDescriptionAttribute) == "Toggle zoom" }) else {
         all(window).filter { text($0, kAXIdentifierAttribute).contains("Player") }.forEach {
