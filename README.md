@@ -40,7 +40,7 @@ You need Resolve from Blackmagic Design's website. The installer doesn't support
 2. Tick the app you're posting to. You can tick more than one.
 3. Untick it when you want a clear view again.
 
-On Windows, the overlay finds the picture in the viewer and stays on it when you switch pages or resize a panel. Clicks go through to Resolve. The overlay hides on the Media page and whenever another program is in front. Next time you open it, the same apps will be ticked.
+On Windows, the overlay finds the picture in the viewer and stays on it when you switch pages or resize a panel. Clicks go through to Resolve. The overlay hides on the Media page and when another program covers the viewer. Next time you open it, the same apps will be ticked.
 
 Keep the viewer's zoom on **Fit**. Resolve doesn't report how far you've dragged a zoomed picture, so the overlay can end up in the wrong place. If you zoom in far enough that the picture no longer fits, the overlay hides until you go back to Fit.
 
