@@ -13,6 +13,23 @@ public static class Screen {
     [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr window, int x, int y, int w, int h, bool draw);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    delegate bool Each(IntPtr window, IntPtr unused);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr unused);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, System.Text.StringBuilder text, int size);
+    // Every visible window from front to back.
+    public static string List() {
+        var list = new System.Text.StringBuilder();
+        EnumWindows((window, unused) => {
+            Box box; int process; var type = new System.Text.StringBuilder(99);
+            if (!IsWindowVisible(window)) return true;
+            GetWindowRect(window, out box); GetWindowThreadProcessId(window, out process); GetClassName(window, type, 99);
+            list.AppendLine(process + " " + type + " " + box + " " + GetWindowLong(window, -20).ToString("x"));
+            return true;
+        }, IntPtr.Zero);
+        return list.ToString();
+    }
     // Where the test project's magenta picture is on the screen.
     public static Box Magenta(Bitmap shot) {
         var box = new Box { Left = int.MaxValue, Top = int.MaxValue };
@@ -40,6 +57,8 @@ function Shoot([string]$save) {
 function Wait([string]$what, [scriptblock]$check) {
     foreach ($try in 1..80) { $found = & $check; if ($found) { return $found }; Start-Sleep -Milliseconds 500 }
     Shoot "failed" | Out-Null
+    [Screen]::List() | Out-Host
+    Get-Process | ? MainWindowTitle | Format-Table Id, ProcessName, MainWindowTitle | Out-Host
     throw "Gave up waiting for: $what"
 }
 function Child($window, [string]$name) {
