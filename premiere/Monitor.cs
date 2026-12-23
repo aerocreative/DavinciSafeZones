@@ -70,7 +70,8 @@ partial class Host
         }
         catch (Exception) // the panel was rebuilt, or Premiere is too busy to answer
         {
-            return zoom = null;
+            zoom = null;
+            return null;
         }
     }
 
