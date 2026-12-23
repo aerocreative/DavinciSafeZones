@@ -8,14 +8,7 @@ var started: [String: Process] = [:]
 func fail(_ reason: String) -> Never {
     print("FAILED: \(reason)")
     for name in started.keys {
-        var names: CFArray?, list: CFTypeRef?
-        let one = AXUIElementCopyAttributeNames(root(name), &names).rawValue, two = AXUIElementCopyAttributeValue(root(name), kAXWindowsAttribute as CFString, &list).rawValue
-        print("\(name): running \(started[name]!.isRunning), names \(one) \(names as? [String] ?? []), windows \(two)")
-        for part in [kAXWindowsAttribute, kAXChildrenAttribute, kAXMainWindowAttribute, kAXFocusedWindowAttribute, "AXChildrenInNavigationOrder"] {
-            let found = value(root(name), part)
-            let list = found as? [AXUIElement] ?? (found == nil ? [] : [found as! AXUIElement])
-            print("  \(part): " + list.map { text($0, kAXRoleAttribute) + " " + text($0, kAXTitleAttribute) }.joined(separator: ", "))
-        }
+        print("\(name):")
         for window in windows(name) {
             print("  window \(text(window, kAXTitleAttribute)) \(text(window, kAXSubroleAttribute))")
             for element in all(window).prefix(120) {
@@ -36,14 +29,17 @@ func value(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
     var result: CFTypeRef?
     return AXUIElementCopyAttributeValue(element, name as CFString, &result) == .success ? result : nil
 }
-func root(_ name: String) -> AXUIElement { AXUIElementCreateApplication(started[name]!.processIdentifier) }
+// Shotcut runs twice: a hidden process watches over the one with the window.
+func process(_ name: String) -> pid_t {
+    if name != "shotcut" { return started[name]!.processIdentifier }
+    return NSRunningApplication.runningApplications(withBundleIdentifier: "com.Meltytech.Shotcut")
+        .first { $0.activationPolicy == .regular }?.processIdentifier ?? started[name]!.processIdentifier
+}
+func root(_ name: String) -> AXUIElement { AXUIElementCreateApplication(process(name)) }
 func all(_ element: AXUIElement, _ depth: Int = 0) -> [AXUIElement] {
     [element] + (depth > 14 ? [] : (value(element, kAXChildrenAttribute) as? [AXUIElement] ?? []).flatMap { all($0, depth + 1) })
 }
-func windows(_ name: String) -> [AXUIElement] {
-    let app = root(name), main = value(app, kAXMainWindowAttribute)
-    return (value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []) + (main == nil ? [] : [main as! AXUIElement])
-}
+func windows(_ name: String) -> [AXUIElement] { value(root(name), kAXWindowsAttribute) as? [AXUIElement] ?? [] }
 func text(_ element: AXUIElement, _ name: String) -> String { value(element, name) as? String ?? "" }
 func run(_ name: String, _ app: String, _ arguments: [String] = []) {
     let process = Process()
@@ -100,7 +96,7 @@ func checkPosition(_ when: String, _ picture: CGRect) {
     let off = [box.minX - wanted.minX, box.maxX - wanted.maxX, box.minY - wanted.minY, box.maxY - wanted.maxY].map(abs).max()!
     if off > 2 { fail("\(when), the overlay is \(off) points off") }
 }
-func front(_ name: String) { NSRunningApplication(processIdentifier: started[name]!.processIdentifier)!.activate(options: .activateIgnoringOtherApps) }
+func front(_ name: String) { NSRunningApplication(processIdentifier: process(name))!.activate(options: .activateIgnoringOtherApps) }
 
 print("allowed to use accessibility: \(AXIsProcessTrusted())")
 for size in ["1080x1920", "1920x1080"] {
@@ -177,7 +173,7 @@ for size in ["1080x1920", "1920x1080"] {
     started["other"]!.terminate()
 
     if try! Data(contentsOf: URL(fileURLWithPath: project)) != before { fail("the project file changed") }
-    kill(started["shotcut"]!.processIdentifier, SIGKILL)
+    NSRunningApplication(processIdentifier: process("shotcut"))!.terminate()
     wait("the panel to notice Shotcut closed") { says("Open Shotcut to see the overlay.") ? true : nil }
     started["ours"]!.terminate()
     pause(2)

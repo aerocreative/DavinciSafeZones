@@ -22,9 +22,7 @@ final class Player {
             AXUIElementSetMessagingTimeout(app, 1)
             shotcut = app
             video = nil
-            // Shotcut's window can be missing from the list of windows, so this asks for the main one too.
-            let main = value(app, kAXMainWindowAttribute)
-            let windows = (value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []) + (main == nil ? [] : [main as! AXUIElement])
+            let windows = value(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
             window = windows.first { (value($0, kAXTitleAttribute) as? String)?.hasSuffix(" - Shotcut") == true }
         }
         guard let shotcut, let window, let title = title() else { return (nil, "Can't find Shotcut's player.") }
@@ -183,7 +181,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
             place(nil, "macOS has to let this app see where Shotcut's player is. Open System Settings > Privacy & Security > Accessibility and turn on ShotcutSafeZones.")
             return again()
         }
-        guard let shotcut = NSRunningApplication.runningApplications(withBundleIdentifier: "com.Meltytech.Shotcut").first else {
+        // Shotcut runs twice: a hidden process watches over the one with the window.
+        guard let shotcut = NSRunningApplication.runningApplications(withBundleIdentifier: "com.Meltytech.Shotcut")
+            .first(where: { $0.activationPolicy == .regular }) else {
             place(nil, "Open Shotcut to see the overlay.")
             return again()
         }
