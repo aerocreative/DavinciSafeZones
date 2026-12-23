@@ -8,7 +8,7 @@ It's a small app that runs next to Premiere and floats the overlay on top of the
 
 ## Install
 
-You need Premiere Pro on 64-bit Windows 10 or 11 or on macOS 12 or newer. On Windows, Premiere has to be in English. I tested the Windows version in Premiere Pro 2027 (27.0.1). The Mac version is new and hasn't been tried with Premiere yet.
+You need Premiere Pro on 64-bit Windows 10 or 11 or on macOS 12 or newer. On Windows, Premiere has to be in English. The Windows version was tested in Premiere Pro 2027 (27.0.1). The Mac version is new and hasn't been tried with Premiere yet.
 
 ### Windows
 

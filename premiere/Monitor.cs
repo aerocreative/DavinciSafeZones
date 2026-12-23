@@ -82,7 +82,7 @@ partial class Host
         foreach (var premiere in Process.GetProcessesByName("Adobe Premiere Pro"))
         {
             using (premiere) process = premiere.Id;
-            missing = "Can't find a sequence in the Program Monitor. Premiere has to be in English.";
+            missing = "Open a sequence in the Program Monitor. Premiere has to be in English.";
             // The monitor can be in the main window or in one of its own.
             var tops = new List<IntPtr>();
             EnumWindows((top, unused) =>
