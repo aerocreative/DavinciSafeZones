@@ -7,6 +7,17 @@ var started: [String: Process] = [:]
 
 func fail(_ text: String) -> Never {
     print("FAILED: \(text)")
+    for name in started.keys {
+        var names: CFArray?, list: CFTypeRef?
+        let one = AXUIElementCopyAttributeNames(root(name), &names).rawValue, two = AXUIElementCopyAttributeValue(root(name), kAXWindowsAttribute as CFString, &list).rawValue
+        print("\(name): running \(started[name]!.isRunning), names \(one) \(names as? [String] ?? []), windows \(two)")
+        for window in windows(name) {
+            print("  window \(text(window, kAXTitleAttribute)) \(text(window, kAXSubroleAttribute))")
+            for element in all(window).prefix(120) {
+                print("    \(text(element, kAXRoleAttribute)) | \(text(element, kAXTitleAttribute)) | \(text(element, kAXHelpAttribute)) | \(text(element, kAXDescriptionAttribute)) | \(text(element, kAXIdentifierAttribute))")
+            }
+        }
+    }
     shoot("failed")
     started.values.forEach { $0.terminate() }
     exit(1)
