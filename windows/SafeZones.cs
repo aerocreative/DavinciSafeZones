@@ -93,8 +93,8 @@ partial class Host
         if (owner == process)
             return front == window || front == Win.GetWindow(window, 4) || Win.GetWindowRect(front, out box) && !box.Touches(picture);
 
-        bool covered = false;
-        Win.EnumWindows((above, unused) =>
+        bool covered = Covers(front, picture); // Windows leaves the Start menu out of its list
+        if (!covered) Win.EnumWindows((above, unused) =>
         {
             if (above == window) return false; // the rest is behind the editor
             covered = Covers(above, picture);

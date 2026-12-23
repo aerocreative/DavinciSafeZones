@@ -305,23 +305,25 @@ local function Touch(a, b)
     return a.left < b.right and b.left < a.right and a.top < b.bottom and b.top < a.bottom
 end
 
--- Whether another program's window sits on the viewer.
+-- Whether another program's window sits on this area.
+local function Covers(window, resolve_id, area)
+    local rect, id, cloaked = ffi.new("DSZ_Rect"), ffi.new("unsigned long[1]"), ffi.new("int[1]")
+    user32.GetWindowThreadProcessId(window, id)
+    return id[0] ~= resolve_id and user32.IsWindowVisible(window) ~= 0
+        and user32.GetWindowRect(window, rect) ~= 0 and Touch(rect, area)
+        -- Skips see-through layers, such as those of screen recorders, and windows that Windows itself hides.
+        and bit.band(user32.GetWindowLongA(window, -20), 0x08000020) == 0
+        and (dwmapi.DwmGetWindowAttribute(window, 14, cloaked, 4) ~= 0 or cloaked[0] == 0)
+end
+
 local function Covered(window, resolve_id)
     local ok, area = pcall(Rect, viewer)
-    if not ok then return true end
-    local rect, id, cloaked = ffi.new("DSZ_Rect"), ffi.new("unsigned long[1]"), ffi.new("int[1]")
+    -- Windows leaves the Start menu out of its list, so the window in front is checked first.
+    if not ok or Covers(user32.GetForegroundWindow(), resolve_id, area) then return true end
     for _ = 1, 1000 do -- windows can change places while this looks at them
         window = user32.GetWindow(window, 3) -- the next one up
         if window == nil then return false end
-        user32.GetWindowThreadProcessId(window, id)
-        cloaked[0] = 0
-        if id[0] ~= resolve_id and user32.IsWindowVisible(window) ~= 0
-            and user32.GetWindowRect(window, rect) ~= 0 and Touch(rect, area)
-            -- Skips see-through layers, such as those of screen recorders, and windows that Windows itself hides.
-            and bit.band(user32.GetWindowLongA(window, -20), 0x08000020) == 0
-            and (dwmapi.DwmGetWindowAttribute(window, 14, cloaked, 4) ~= 0 or cloaked[0] == 0) then
-            return true
-        end
+        if Covers(window, resolve_id, area) then return true end
     end
     return true
 end
