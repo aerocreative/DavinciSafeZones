@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-  <title>ShotcutSafeZones</title>
+  <title>TOOL</title>
   <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
   <domains enable_localSystem="true"/>
   <volume-check><allowed-os-versions><os-version min="12.0"/></allowed-os-versions></volume-check>
   <choices-outline><line choice="all"/></choices-outline>
-  <choice id="all"><pkg-ref id="com.aerocreative.ShotcutSafeZones"/></choice>
-  <pkg-ref id="com.aerocreative.ShotcutSafeZones">ShotcutSafeZones.pkg</pkg-ref>
+  <choice id="all"><pkg-ref id="com.aerocreative.TOOL"/></choice>
+  <pkg-ref id="com.aerocreative.TOOL">TOOL.pkg</pkg-ref>
 </installer-gui-script>

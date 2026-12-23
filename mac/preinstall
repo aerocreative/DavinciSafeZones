@@ -1,0 +1,2 @@
+#!/bin/bash
+pkill -x TOOL || true # an update can't replace the app while it's open

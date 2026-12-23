@@ -1,22 +1,29 @@
-// ShotcutSafeZones for macOS: shows what social apps put on top of a vertical video in Shotcut.
-// The pictures float over Shotcut's player in their own window. They are never in the
+// ShotcutSafeZones and PremiereSafeZones for macOS: show what social apps put on top of a vertical
+// video. The pictures float over the editor's player in their own window. They are never in the
 // project, so they can't end up in an export.
 //
 // Shotcut hides its player from macOS Accessibility, so you show the app once where the picture
-// is. It remembers that spot for each size of Shotcut's window and moves along with the window.
+// is. It remembers that spot for each size of the editor's window and moves along with the window.
 import AppKit
 
 let apps = [("tiktok", "TikTok"), ("reels", "Instagram Reels"), ("shorts", "YouTube Shorts")]
 
-// Shotcut's visible windows from front to back, measured from the top left of the main screen.
-func shotcutWindows() -> [CGRect] {
+let tool = Bundle.main.infoDictionary!["CFBundleName"] as! String
+let editor = tool.replacingOccurrences(of: "SafeZones", with: "")
+
+// Premiere's name has the year in it.
+func isEditor(_ name: String?) -> Bool { name != nil && name!.contains(editor) && !name!.hasSuffix("SafeZones") }
+
+// The editor's visible windows from front to back, measured from the top left of the main screen.
+func editorWindows() -> [CGRect] {
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-    return list.filter { $0[kCGWindowOwnerName as String] as? String == "Shotcut" && $0[kCGWindowLayer as String] as? Int == 0 }
+    return list.filter { isEditor($0[kCGWindowOwnerName as String] as? String) && $0[kCGWindowLayer as String] as? Int == 0 }
         .compactMap { CGRect(dictionaryRepresentation: $0[kCGWindowBounds as String] as! CFDictionary) }
 }
 
-// Shotcut saves the player's zoom as soon as it changes. 0 is Zoom Fit.
+// Shotcut saves the player's zoom as soon as it changes. 0 is Zoom Fit. Premiere doesn't tell.
 func zoomed() -> Bool {
+    if editor != "Shotcut" { return false }
     let settings = "com.meltytech.Shotcut" as CFString
     CFPreferencesAppSynchronize(settings)
     guard let zoom = CFPreferencesCopyAppValue("player.zoom" as CFString, settings) else { return false }
@@ -30,9 +37,9 @@ func flip(_ box: CGRect) -> CGRect {
 
 final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let status = NSTextField(wrappingLabelWithString: "")
-    let lineUp = NSButton(title: "Line up with the player", target: nil, action: nil)
+    let lineUp = NSButton(title: "Line up with the picture", target: nil, action: nil)
     var shown = Set(UserDefaults.standard.stringArray(forKey: "shown") ?? [])
-    // Where the picture is inside Shotcut's window, for each window size.
+    // Where the picture is inside the editor's window, for each window size.
     var spots = UserDefaults.standard.dictionary(forKey: "spots") as? [String: [CGFloat]] ?? [:]
     var pictures: [String: NSImageView] = [:]
     var panel, overlay, framer: NSWindow!
@@ -40,7 +47,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var activity: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        overlay = floating("ShotcutSafeZones overlay", .borderless)
+        overlay = floating(tool + " overlay", .borderless)
         overlay.backgroundColor = .clear
         overlay.ignoresMouseEvents = true
 
@@ -80,7 +87,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
         status.heightAnchor.constraint(greaterThanOrEqualToConstant: 50).isActive = true
         rows.addArrangedSubview(status)
 
-        panel = floating("ShotcutSafeZones", [.titled, .closable, .miniaturizable])
+        panel = floating(tool, [.titled, .closable, .miniaturizable])
         panel.setContentSize(rows.fittingSize)
         panel.contentView = rows
         panel.delegate = self
@@ -113,8 +120,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
         update()
     }
 
-    // Shotcut's main window is its biggest one.
-    func mainWindow() -> CGRect? { shotcutWindows().max { $0.width * $0.height < $1.width * $1.height } }
+    // The editor's main window is its biggest one.
+    func mainWindow() -> CGRect? { editorWindows().max { $0.width * $0.height < $1.width * $1.height } }
 
     func key(_ window: CGRect) -> String { "\(Int(window.width))x\(Int(window.height))" }
 
@@ -139,12 +146,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func update() {
-        lineUp.title = framer.isVisible ? "Done" : "Line up with the player"
+        lineUp.title = framer.isVisible ? "Done" : "Line up with the picture"
         let follow = framer.isVisible || !shown.isEmpty
         if follow && timer == nil {
             timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [self] _ in place() }
             // Without this, macOS slows the app down when its panel is out of sight.
-            activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Following Shotcut's window")
+            activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Following the editor's window")
         } else if !follow, let activity {
             timer?.invalidate()
             timer = nil
@@ -169,9 +176,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func find() -> (CGRect?, String) {
         if framer.isVisible { return (nil, "Cover the whole picture but leave out the black bars.") }
         if shown.isEmpty { return (nil, "Tick an app to see what it covers.") }
-        guard let window = mainWindow() else { return (nil, "Open Shotcut to see the overlay.") }
+        guard let window = mainWindow() else { return (nil, "Open \(editor) to see the overlay.") }
         guard let area = spot(in: window) else {
-            return (nil, spots.isEmpty ? "Click the button to show where the picture is." : "Shotcut's window has a new size. Line up with the player again.")
+            return (nil, spots.isEmpty ? "Click the button to show where the picture is." : "\(editor)'s window has a new size. Line up with the picture again.")
         }
         if zoomed() { return (nil, "Set Shotcut's player to Zoom Fit to see the overlay.") }
 
@@ -180,9 +187,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let picture = CGRect(x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height)
         let text = "This won't show in your export. If it's off the picture, line it up again."
 
-        // Hide behind other programs, and don't cover a Shotcut dialog that sits on the player.
-        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.Meltytech.Shotcut" || NSApp.isActive
-        let covered = shotcutWindows().prefix { $0 != window }.contains { $0.intersects(picture) }
+        // Hide behind other programs, and don't cover a dialog of the editor that sits on the picture.
+        let front = isEditor(NSWorkspace.shared.frontmostApplication?.localizedName) || NSApp.isActive
+        let covered = editorWindows().prefix { $0 != window }.contains { $0.intersects(picture) }
         return (front && !covered ? picture : nil, text)
     }
 }
@@ -192,7 +199,7 @@ let controller = Controller()
 app.delegate = controller
 let menu = NSMenu(), item = NSMenuItem()
 item.submenu = NSMenu()
-item.submenu!.addItem(withTitle: "Quit ShotcutSafeZones", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+item.submenu!.addItem(withTitle: "Quit " + tool, action: #selector(NSApplication.terminate), keyEquivalent: "q")
 menu.addItem(item)
 app.mainMenu = menu
 app.setActivationPolicy(.regular)

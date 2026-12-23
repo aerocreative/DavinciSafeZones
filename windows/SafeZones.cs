@@ -1,5 +1,5 @@
-// ShotcutSafeZones: shows what social apps put on top of a vertical video in Shotcut.
-// The pictures float over Shotcut's player in their own window. They are never in the
+// ShotcutSafeZones and PremiereSafeZones: show what social apps put on top of a vertical video.
+// The pictures float over the editor's player in their own window. They are never in the
 // project, so they can't end up in an export.
 using System;
 using System.Collections.Generic;
@@ -9,20 +9,15 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Microsoft.Win32;
-using Condition = System.Windows.Automation.Condition;
 
-[assembly: AssemblyTitle("ShotcutSafeZones")]
-[assembly: AssemblyProduct("ShotcutSafeZones")]
+[assembly: AssemblyTitle(Host.Tool)]
+[assembly: AssemblyProduct(Host.Tool)]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 [StructLayout(LayoutKind.Sequential)]
@@ -43,115 +38,43 @@ static class Win
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Box box);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr window, int relation);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string type, string title);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, System.Text.StringBuilder text, int size);
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr window, int index, int value);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 }
 
-// Finds the picture in Shotcut's player. Runs away from the panel's thread, because
-// Shotcut can take a while to answer when it is busy.
-class Player
+// Where the video picture is. The rest of this lives in shotcut/Player.cs and premiere/Monitor.cs.
+partial class Host
 {
-    static readonly Condition VideoWidget = new OrCondition(
-        new[] { "Mlt::VideoWidget", "D3DVideoWidget", "OpenGLVideoWidget" }
-            .Select(name => (Condition)new PropertyCondition(AutomationElement.ClassNameProperty, name)).ToArray());
-
     static readonly int OurProcess = Process.GetCurrentProcess().Id;
-    IntPtr window;
-    int process;
-    AutomationElement video;
 
-    // Returns where the 9:16 picture is, in real pixels, or null when the overlay should hide.
-    public Box? Find(out string status)
+    // Centers a picture of this shape in the area. In a wide one, returns the 9:16 crop in the middle.
+    static Box Fit(double left, double top, double areaWidth, double areaHeight, double width, double height)
     {
-        string title = Title();
-        if (title == null && !FindShotcut())
-        {
-            status = "Open Shotcut to see the overlay.";
-            return null;
-        }
-        title = title ?? Title();
-        if (Zoomed())
-        {
-            status = "Set Shotcut's player to Zoom Fit to see the overlay.";
-            return null;
-        }
-
-        Rect area;
-        try
-        {
-            video = video ?? AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, VideoWidget);
-            area = video == null || video.Current.IsOffscreen ? Rect.Empty : video.Current.BoundingRectangle;
-        }
-        catch (Exception) // Shotcut closed, or it is too busy to answer
-        {
-            area = Rect.Empty;
-        }
-        if (area.IsEmpty || area.Width < 1 || area.Height < 1)
-        {
-            video = null;
-            status = "Can't find Shotcut's player.";
-            return null;
-        }
-
-        // The title reads "name - 1080x1920 30.00fps 2ch - Shotcut".
-        var size = Regex.Match(title ?? "", @" - (\d+)x(\d+) [^-]* - Shotcut$");
-        double width = size.Success ? double.Parse(size.Groups[1].Value) : 9;
-        double height = size.Success ? double.Parse(size.Groups[2].Value) : 16;
-        status = size.Success ? "This won't show in your export."
-            : "Shotcut's video mode is Automatic, so this assumes your video is 9:16.";
-
-        // The picture fills the player. In a wider project, use the 9:16 crop in the middle.
-        double scale = Math.Min(area.Width / width, area.Height / height);
+        double scale = Math.Min(areaWidth / width, areaHeight / height);
         double w = Math.Min(width * scale, height * scale * 9 / 16), h = w * 16 / 9;
         var box = new Box();
-        box.Left = (int)Math.Round(area.Left + (area.Width - w) / 2);
-        box.Top = (int)Math.Round(area.Top + (area.Height - h) / 2);
+        box.Left = (int)Math.Round(left + (areaWidth - w) / 2);
+        box.Top = (int)Math.Round(top + (areaHeight - h) / 2);
         box.Right = box.Left + (int)Math.Round(w);
         box.Bottom = box.Top + (int)Math.Round(h);
-        return InFront(box) ? box : (Box?)null;
+        return box;
     }
 
-    string Title()
-    {
-        var text = new StringBuilder(1024);
-        Win.GetWindowText(window, text, text.Capacity);
-        return text.ToString().EndsWith(" - Shotcut") ? text.ToString() : null;
-    }
-
-    bool FindShotcut()
-    {
-        video = null;
-        foreach (var shotcut in Process.GetProcessesByName("shotcut"))
-        {
-            using (shotcut)
-            {
-                window = shotcut.MainWindowHandle;
-                process = shotcut.Id;
-            }
-            if (Title() != null) return true;
-        }
-        return false;
-    }
-
-    // Shotcut saves the player's zoom as soon as it changes. 0 is Zoom Fit.
-    static bool Zoomed()
-    {
-        return (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Meltytech\Shotcut\player", "zoom", null) ?? "0").ToString() != "0";
-    }
-
-    // Hide behind other programs, and don't cover a Shotcut dialog that sits on the player.
-    bool InFront(Box picture)
+    // Hide behind other programs, and don't cover a dialog of the editor that sits on the picture.
+    static bool InFront(IntPtr window, int process, Box picture)
     {
         IntPtr front = Win.GetForegroundWindow();
         int owner;
         Win.GetWindowThreadProcessId(front, out owner);
         if (Win.IsIconic(window)) return false;
-        if (front == window || owner == OurProcess) return true;
+        // A floating panel stays above the main window that owns it.
+        if (front == window || owner == OurProcess || front != IntPtr.Zero && front == Win.GetWindow(window, 4)) return true;
         Box other;
         return owner == process && Win.GetWindowRect(front, out other) && !other.Touches(picture);
     }
@@ -164,7 +87,7 @@ class Overlay : Window
 
     public Overlay()
     {
-        Title = "ShotcutSafeZones overlay";
+        Title = Host.Tool + " overlay";
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
@@ -216,13 +139,13 @@ static class Program
     };
 
     static readonly string Settings = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ShotcutSafeZones", "settings.txt");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Host.Tool, "settings.txt");
 
     [STAThread]
     static void Main()
     {
         bool first;
-        using (new Mutex(true, "aerocreative.ShotcutSafeZones", out first))
+        using (new Mutex(true, "aerocreative." + Host.Tool, out first))
         {
             if (first)
             {
@@ -230,7 +153,7 @@ static class Program
                 return;
             }
         }
-        IntPtr open = Win.FindWindow(null, "ShotcutSafeZones");
+        IntPtr open = Win.FindWindow(null, Host.Tool);
         Win.ShowWindow(open, 9); // restores it if it is minimized
         Win.SetForegroundWindow(open);
     }
@@ -263,7 +186,7 @@ static class Program
                 }
                 catch (Exception error)
                 {
-                    MessageBox.Show("Couldn't save your choice for next time.\n\n" + error.Message, "ShotcutSafeZones");
+                    MessageBox.Show("Couldn't save your choice for next time.\n\n" + error.Message, Host.Tool);
                 }
             };
             box.Checked += toggled;
@@ -274,21 +197,21 @@ static class Program
 
         var panel = new Window
         {
-            Title = "ShotcutSafeZones", Content = rows, Width = 270, SizeToContent = SizeToContent.Height,
+            Title = Host.Tool, Content = rows, Width = 270, SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.CanMinimize, Topmost = true, Left = 100, Top = 100,
         };
 
         var follow = new Thread(() =>
         {
-            var player = new Player();
+            var host = new Host();
             try
             {
                 while (true)
                 {
                     bool any = panel.Dispatcher.Invoke(() => shown.Count > 0);
                     string text = "Tick an app to see what it covers.";
-                    // Leaves Shotcut alone while everything is off.
-                    Box? place = any ? player.Find(out text) : null;
+                    // Leaves the editor alone while everything is off.
+                    Box? place = any ? host.Find(out text) : null;
                     panel.Dispatcher.Invoke(() =>
                     {
                         overlay.Place(place, shown);

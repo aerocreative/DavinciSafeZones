@@ -1,6 +1,6 @@
 # ShotcutSafeZones
 
-An overlay for the Shotcut video editor that shows where TikTok, Instagram Reels and YouTube Shorts will cover your vertical video. There are also versions for [DaVinci Resolve](../README.md) and [Blender](../blender/README.md).
+An overlay for the Shotcut video editor that shows where TikTok, Instagram Reels and YouTube Shorts will cover your vertical video. There are also versions for [DaVinci Resolve](../README.md), [Premiere Pro](../premiere/README.md) and [Blender](../blender/README.md).
 
 ![TikTok, Reels and Shorts](../preview.png)
 
@@ -42,7 +42,7 @@ Keep the player on **Zoom Fit**. If you zoom in or out, the overlay hides until 
 
 Shotcut on a Mac doesn't tell other apps where its player is, so you do this once:
 
-1. Click **Line up with the player**. A see-through window appears.
+1. Click **Line up with the picture**. A see-through window appears.
 2. Drag it over the picture and pull its edges until it covers the whole picture. Leave out the black bars.
 3. Click **Done**.
 
@@ -60,4 +60,4 @@ To remove it on Windows, go to **Settings > Apps > Installed apps**. On a Mac, d
 
 ## The pictures
 
-Both versions use the same pictures. The main guide explains [where the positions come from](../README.md#the-pictures) and which ones are estimates. Shotcut's makers have nothing to do with this project.
+All versions use the same pictures. The main guide explains [where the positions come from](../README.md#the-pictures) and which ones are estimates. Shotcut's makers have nothing to do with this project.
