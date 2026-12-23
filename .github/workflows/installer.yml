@@ -1,5 +1,6 @@
 # Builds the installers from this repository's files. Each tool has its own releases: a tag such as
 # v1.0.0 publishes DavinciSafeZones, and shotcut-v1.0.0, premiere-v1.0.0 and blender-v1.0.0 the others.
+# Never push a commit marked [skip ci] to main: a release tagged on it would come out without files.
 name: Installer
 on:
   push:
