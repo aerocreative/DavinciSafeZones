@@ -11,10 +11,7 @@ partial class Host
 {
     public const string Tool = "PremiereSafeZones";
 
-    delegate bool Each(IntPtr window, IntPtr unused);
-    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr unused);
-    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Each each, IntPtr unused);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Win.Each each, IntPtr unused);
     [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr window, uint part, ref Guid type,
         [MarshalAs(UnmanagedType.Interface)] out IAccessible found);
     [DllImport("oleacc.dll")] static extern int AccessibleChildren(IAccessible parent, int start, int count,
@@ -24,7 +21,6 @@ partial class Host
     int process;
     IAccessible zoom;
     string missing;
-    DateTime searched;
 
     // Returns where the 9:16 picture is, in real pixels, or null when the overlay should hide.
     public Box? Find(out string status)
@@ -32,11 +28,9 @@ partial class Host
         string level = Zoom();
         if (level == null)
         {
-            // Searching keeps Premiere busy for a moment, so don't do it all the time.
-            if (DateTime.UtcNow - searched > TimeSpan.FromSeconds(2))
+            if (CanSearch())
             {
                 Search();
-                searched = DateTime.UtcNow;
                 level = Zoom();
             }
             if (level == null)
@@ -57,13 +51,13 @@ partial class Host
         Box area;
         if (!Win.GetWindowRect(video, out area) || area.Width < 1 || area.Height < 1) return null;
         var picture = Fit(area.Left, area.Top, area.Width, area.Height, 9, 16);
-        return InFront(window, process, picture) ? picture : (Box?)null;
+        return InSight(window, process, picture) ? picture : (Box?)null;
     }
 
     // "Fit" or a percentage. Null when the monitor is closed or behind another tab.
     string Zoom()
     {
-        if (zoom == null || !IsWindowVisible(video)) return null;
+        if (zoom == null || !Win.IsWindowVisible(video)) return null;
         try
         {
             return zoom.get_accValue(0);
@@ -75,9 +69,9 @@ partial class Host
         }
     }
 
+    // Keeps the last monitor it knew when it finds none, so the overlay is back at once after Export mode.
     void Search()
     {
-        zoom = null;
         missing = "Open Premiere Pro to see the overlay.";
         foreach (var premiere in Process.GetProcessesByName("Adobe Premiere Pro"))
         {
@@ -85,11 +79,11 @@ partial class Host
             missing = "Open a sequence in the Program Monitor. Premiere has to be in English.";
             // The monitor can be in the main window or in one of its own.
             var tops = new List<IntPtr>();
-            EnumWindows((top, unused) =>
+            Win.EnumWindows((top, unused) =>
             {
                 int owner;
                 Win.GetWindowThreadProcessId(top, out owner);
-                if (owner == process && IsWindowVisible(top)) tops.Add(top);
+                if (owner == process && Win.IsWindowVisible(top)) tops.Add(top);
                 return true;
             }, IntPtr.Zero);
             foreach (IntPtr top in tops)
@@ -103,12 +97,14 @@ partial class Host
                         var type = typeof(IAccessible).GUID;
                         if (AccessibleObjectFromWindow(panel, 0xFFFFFFFC, ref type, out root) != 0) continue;
                         if (root.get_accName(0) != "Program Monitor") continue;
+                        var level = Child(root, "Select Zoom Level");
+                        if (level == null) continue;
                         window = top;
                         video = videos[0];
-                        zoom = Child(root, "Select Zoom Level");
+                        zoom = level;
+                        return;
                     }
                     catch (Exception) { } // Premiere is too busy to answer, so try again later
-                    if (zoom != null) return;
                 }
         }
     }
@@ -133,7 +129,7 @@ partial class Host
         {
             var text = new StringBuilder(64);
             Win.GetWindowText(child, text, text.Capacity);
-            if (text.ToString() == title && IsWindowVisible(child)) found.Add(child);
+            if (text.ToString() == title && Win.IsWindowVisible(child)) found.Add(child);
             return true;
         }, IntPtr.Zero);
         return found;

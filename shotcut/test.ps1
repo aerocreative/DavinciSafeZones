@@ -128,7 +128,12 @@ foreach ($case in "1080x1920 1", "1920x1080 1", "1080x1920 1.5") {
     [Screen]::ShowWindow($window, 9) | Out-Null
     Wait "the overlay to come back with Shotcut" { Shown } | Out-Null
     $other = Start-Process notepad -PassThru
+    $note = Wait "Notepad" { $other.Refresh(); $other.MainWindowHandle }
+    $box = OverlayBox
+    [Screen]::MoveWindow($note, $box.Left - 150, $box.Top, 200, 200, $true) | Out-Null
     Wait "the overlay to hide behind another program" { -not (Shown) } | Out-Null
+    [Screen]::MoveWindow($note, $box.Left - 260, $box.Top, 200, 200, $true) | Out-Null
+    Wait "the overlay to come back next to another program" { Shown } | Out-Null
     $other | Stop-Process
 
     if ((Get-FileHash $project).Hash -ne $before) { throw "The project file changed" }

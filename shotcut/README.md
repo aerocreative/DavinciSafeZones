@@ -34,7 +34,7 @@ macOS will say it can't check the installer, because it isn't signed with a paid
 
 On Windows, the overlay finds Shotcut's player by itself and stays on the picture when you move or resize things. On a Mac, you show it where the picture is, as described below.
 
-Clicks go through to Shotcut. When another program is in front or a Shotcut window covers the player, the overlay hides. Next time you open it, the same apps will be ticked.
+Clicks go through to Shotcut. The overlay hides when another program or a Shotcut window covers the picture. Next time you open it, the same apps will be ticked.
 
 Keep the player on **Zoom Fit**. If you zoom in or out, the overlay hides until you go back.
 

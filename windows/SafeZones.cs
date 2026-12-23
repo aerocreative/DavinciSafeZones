@@ -34,6 +34,11 @@ struct Box
 
 static class Win
 {
+    public delegate bool Each(IntPtr window, IntPtr unused);
+    [DllImport("user32.dll")] public static extern bool EnumWindows(Each each, IntPtr unused);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] public static extern IntPtr MonitorFromRect(ref Box box, uint otherwise);
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr window, int which, out int value, int size);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
@@ -52,6 +57,15 @@ static class Win
 partial class Host
 {
     static readonly int OurProcess = Process.GetCurrentProcess().Id;
+    DateTime searched;
+
+    // Searching is slow work for the editor, so it only happens every 2 seconds.
+    bool CanSearch()
+    {
+        if (DateTime.UtcNow - searched < TimeSpan.FromSeconds(2)) return false;
+        searched = DateTime.UtcNow;
+        return true;
+    }
 
     // Centers a picture of this shape in the area. In a wide one, returns the 9:16 crop in the middle.
     static Box Fit(double left, double top, double areaWidth, double areaHeight, double width, double height)
@@ -66,17 +80,38 @@ partial class Host
         return box;
     }
 
-    // Hide behind other programs, and don't cover a dialog of the editor that sits on the picture.
-    static bool InFront(IntPtr window, int process, Box picture)
+    // False when another window covers the picture.
+    static bool InSight(IntPtr window, int process, Box picture)
     {
+        if (Win.IsIconic(window)) return false;
         IntPtr front = Win.GetForegroundWindow();
         int owner;
         Win.GetWindowThreadProcessId(front, out owner);
-        if (Win.IsIconic(window)) return false;
+        Box box;
+        // While you work in the editor, only a dialog of its own can be in the way.
         // A floating panel stays above the main window that owns it.
-        if (front == window || owner == OurProcess || front != IntPtr.Zero && front == Win.GetWindow(window, 4)) return true;
-        Box other;
-        return owner == process && Win.GetWindowRect(front, out other) && !other.Touches(picture);
+        if (owner == process)
+            return front == window || front == Win.GetWindow(window, 4) || Win.GetWindowRect(front, out box) && !box.Touches(picture);
+
+        bool covered = false;
+        Win.EnumWindows((above, unused) =>
+        {
+            if (above == window) return false; // the rest is behind the editor
+            covered = Covers(above, picture);
+            return !covered;
+        }, IntPtr.Zero);
+        return !covered;
+    }
+
+    static bool Covers(IntPtr window, Box picture)
+    {
+        Box box;
+        if (!Win.IsWindowVisible(window) || !Win.GetWindowRect(window, out box) || !box.Touches(picture)) return false;
+        // Skips see-through layers, such as those of screen recorders, and windows that Windows itself hides.
+        if ((Win.GetWindowLong(window, -20) & (0x20 | 0x08000000)) != 0) return false;
+        int owner, cloaked;
+        Win.GetWindowThreadProcessId(window, out owner);
+        return owner != OurProcess && (Win.DwmGetWindowAttribute(window, 14, out cloaked, 4) != 0 || cloaked == 0);
     }
 }
 
@@ -123,11 +158,11 @@ class Overlay : Window
             Hide();
             return;
         }
-        Show();
         Box now, box = place.Value;
         Win.GetWindowRect(handle, out now);
         if (!now.Equals(box))
             Win.SetWindowPos(handle, IntPtr.Zero, box.Left, box.Top, box.Width, box.Height, 0x0010 | 0x0004);
+        Show();
     }
 }
 
@@ -160,9 +195,21 @@ static class Program
 
     static void Run()
     {
-        var shown = new HashSet<string>();
-        if (File.Exists(Settings))
-            shown.UnionWith(File.ReadAllLines(Settings).Where(line => line.StartsWith("show ")).Select(line => line.Substring(5)));
+        string[] saved = File.Exists(Settings) ? File.ReadAllLines(Settings) : new string[0];
+        var shown = new HashSet<string>(saved.Where(line => line.StartsWith("show ")).Select(line => line.Substring(5)));
+        string corner = saved.FirstOrDefault(line => line.StartsWith("panel "));
+        Action save = delegate
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Settings));
+                File.WriteAllLines(Settings, shown.Select(name => "show " + name).Concat(new[] { corner }.Where(line => line != null)));
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show("Couldn't save your choice for next time.\n\n" + error.Message, Host.Tool);
+            }
+        };
 
         var overlay = new Overlay();
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), MinHeight = 34 };
@@ -179,15 +226,7 @@ static class Program
             {
                 if (box.IsChecked == true) shown.Add(id); else shown.Remove(id);
                 changed.Set();
-                try
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(Settings));
-                    File.WriteAllLines(Settings, shown.Select(name => "show " + name));
-                }
-                catch (Exception error)
-                {
-                    MessageBox.Show("Couldn't save your choice for next time.\n\n" + error.Message, Host.Tool);
-                }
+                save();
             };
             box.Checked += toggled;
             box.Unchecked += toggled;
@@ -199,6 +238,25 @@ static class Program
         {
             Title = Host.Tool, Content = rows, Width = 270, SizeToContent = SizeToContent.Height,
             ResizeMode = ResizeMode.CanMinimize, Topmost = true, Left = 100, Top = 100,
+        };
+        // Opens the panel where you left it, unless that screen is gone.
+        panel.SourceInitialized += delegate
+        {
+            string[] at = (corner ?? "").Split(' ');
+            var box = new Box();
+            if (at.Length != 3 || !int.TryParse(at[1], out box.Left) || !int.TryParse(at[2], out box.Top)) return;
+            box.Right = box.Left + 100;
+            box.Bottom = box.Top + 30;
+            if (Win.MonitorFromRect(ref box, 0) != IntPtr.Zero)
+                Win.SetWindowPos(new WindowInteropHelper(panel).Handle, IntPtr.Zero, box.Left, box.Top, 0, 0, 0x0001 | 0x0004 | 0x0010);
+        };
+        panel.Closing += delegate
+        {
+            IntPtr handle = new WindowInteropHelper(panel).Handle;
+            Box box;
+            if (Win.IsIconic(handle) || !Win.GetWindowRect(handle, out box)) return;
+            corner = "panel " + box.Left + " " + box.Top;
+            save();
         };
 
         var follow = new Thread(() =>

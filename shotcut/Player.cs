@@ -26,7 +26,7 @@ partial class Host
     public Box? Find(out string status)
     {
         string title = Title();
-        if (title == null && !FindShotcut())
+        if (title == null && !(CanSearch() && FindShotcut()))
         {
             status = "Open Shotcut to see the overlay.";
             return null;
@@ -41,16 +41,17 @@ partial class Host
         Rect area;
         try
         {
-            video = video ?? AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, VideoWidget);
+            if ((video == null || video.Current.IsOffscreen) && CanSearch())
+                video = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, VideoWidget);
             area = video == null || video.Current.IsOffscreen ? Rect.Empty : video.Current.BoundingRectangle;
         }
         catch (Exception) // Shotcut closed, or it is too busy to answer
         {
+            video = null;
             area = Rect.Empty;
         }
         if (area.IsEmpty || area.Width < 1 || area.Height < 1)
         {
-            video = null;
             status = "Can't find Shotcut's player.";
             return null;
         }
@@ -63,7 +64,7 @@ partial class Host
             : "Shotcut's video mode is Automatic, so this assumes your video is 9:16.";
 
         var picture = Fit(area.Left, area.Top, area.Width, area.Height, width, height);
-        return InFront(window, process, picture) ? picture : (Box?)null;
+        return InSight(window, process, picture) ? picture : (Box?)null;
     }
 
     string Title()
@@ -83,7 +84,9 @@ partial class Host
                 window = shotcut.MainWindowHandle;
                 process = shotcut.Id;
             }
-            if (Title() != null) return true;
+            if (Title() == null) continue;
+            searched = DateTime.MinValue; // look for the player right away
+            return true;
         }
         return false;
     }

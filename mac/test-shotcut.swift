@@ -231,7 +231,13 @@ for size in ["1080x1920", "1920x1080"] {
     run("other", "/System/Applications/TextEdit.app")
     pause(2)
     front("other")
+    pause(2)
+    let other = wait("TextEdit") { windows("other").first }
+    var over = spot!.origin, beside = CGPoint(x: spot!.maxX + 20, y: spot!.minY)
+    AXUIElementSetAttributeValue(other, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &over)!)
     wait("the overlay to hide behind another program", hidden)
+    AXUIElementSetAttributeValue(other, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &beside)!)
+    wait("the overlay to come back next to another program", shown)
     started["other"]!.terminate()
 
     if try! Data(contentsOf: URL(fileURLWithPath: project)) != before { fail("the project file changed") }

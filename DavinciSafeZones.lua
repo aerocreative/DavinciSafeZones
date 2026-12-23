@@ -28,6 +28,7 @@ end
 
 -- Each Resolve page has its viewer in a different place, so each keeps its own spot.
 local spots, shown, snap = {}, {}, true
+local corner -- where you left the panel, on Windows
 
 local function LoadSettings()
     local file = io.open(SETTINGS, "r")
@@ -40,6 +41,8 @@ local function LoadSettings()
         local app = line:match("^show (%w+)$")
         if app then shown[app] = true end
         if line == "snap off" then snap = false end
+        local left, top = line:match("^panel (-?%d+) (-?%d+)$")
+        if left then corner = { tonumber(left), tonumber(top) } end
     end
     file:close()
 end
@@ -54,6 +57,7 @@ local function SaveSettings()
         if shown[app[1]] then file:write("show " .. app[1] .. "\n") end
     end
     if not snap then file:write("snap off\n") end
+    if corner then file:write(string.format("panel %d %d\n", corner[1], corner[2])) end
     file:close()
     return true
 end
@@ -129,7 +133,7 @@ local framer = disp:AddWindow({
 -- Resolve's scripting can't say where the viewer is, but Windows UI Automation can.
 -- The numbers passed to Call are positions in the IUIAutomation interfaces.
 local has_ffi, ffi = pcall(require, "ffi")
-local user32, shcore, uia, main
+local user32, shcore, dwmapi, uia, main, panel_window
 local cf, cg
 local conditions, types = {}, {}
 
@@ -174,12 +178,17 @@ local function StartAutomation()
         unsigned long GetWindowThreadProcessId(void*, unsigned long*);
         int IsWindow(void*);
         int IsIconic(void*);
+        int IsWindowVisible(void*);
+        long GetWindowLongA(void*, int);
+        int GetWindowRect(void*, DSZ_Rect*);
+        int SetWindowPos(void*, void*, int, int, int, int, unsigned int);
+        int DwmGetWindowAttribute(void*, unsigned int, int*, unsigned int);
         void* SetThreadDpiAwarenessContext(void*);
         void* MonitorFromRect(const DSZ_Rect*, unsigned long);
         int GetMonitorInfoA(void*, DSZ_Monitor*);
         int GetDpiForMonitor(void*, int, unsigned int*, unsigned int*);
     ]])
-    user32, shcore = ffi.load("user32"), ffi.load("shcore")
+    user32, shcore, dwmapi = ffi.load("user32"), ffi.load("shcore"), ffi.load("dwmapi")
     local ole32 = ffi.load("ole32")
     user32.SetThreadDpiAwarenessContext(ffi.cast("void*", -4)) -- real pixels on every monitor
     ole32.CoInitializeEx(nil, 0)
@@ -262,7 +271,7 @@ local function MainWindow()
     local window = user32.FindWindowExA(nil, nil, nil, "DavinciSafeZones")
     while window ~= nil do
         if user32.GetWindow(window, 4) ~= nil then
-            main = user32.GetAncestor(window, 3)
+            main, panel_window = user32.GetAncestor(window, 3), window
             return main
         end
         window = user32.FindWindowExA(nil, window, nil, "DavinciSafeZones")
@@ -288,7 +297,36 @@ local function MacInFront()
     return front == nil or front:find("Resolve") ~= nil or front:find("[Ff]u[Ss]cript") ~= nil
 end
 
-local function ResolveInFront()
+local page, framing, unsaved = nil, false, false
+local viewer, zoom, timeline, seen
+local ticks, misses = 0, 0
+
+local function Touch(a, b)
+    return a.left < b.right and b.left < a.right and a.top < b.bottom and b.top < a.bottom
+end
+
+-- Whether another program's window sits on the viewer.
+local function Covered(window, resolve_id)
+    local ok, area = pcall(Rect, viewer)
+    if not ok then return true end
+    local rect, id, cloaked = ffi.new("DSZ_Rect"), ffi.new("unsigned long[1]"), ffi.new("int[1]")
+    for _ = 1, 1000 do -- windows can change places while this looks at them
+        window = user32.GetWindow(window, 3) -- the next one up
+        if window == nil then return false end
+        user32.GetWindowThreadProcessId(window, id)
+        cloaked[0] = 0
+        if id[0] ~= resolve_id and user32.IsWindowVisible(window) ~= 0
+            and user32.GetWindowRect(window, rect) ~= 0 and Touch(rect, area)
+            -- Skips see-through layers, such as those of screen recorders, and windows that Windows itself hides.
+            and bit.band(user32.GetWindowLongA(window, -20), 0x08000020) == 0
+            and (dwmapi.DwmGetWindowAttribute(window, 14, cloaked, 4) ~= 0 or cloaked[0] == 0) then
+            return true
+        end
+    end
+    return true
+end
+
+local function InSight()
     if MAC then return MacInFront() end
     if not uia then return true end
     local window = MainWindow()
@@ -297,12 +335,9 @@ local function ResolveInFront()
     local ours, front = ffi.new("unsigned long[1]"), ffi.new("unsigned long[1]")
     user32.GetWindowThreadProcessId(window, ours)
     user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), front)
-    return ours[0] == front[0]
+    if ours[0] == front[0] then return true end
+    return snap and viewer ~= nil and not Covered(window, ours[0])
 end
-
-local page, framing, unsaved = nil, false, false
-local viewer, zoom, timeline
-local ticks, misses = 0, 0
 
 local function Forget()
     Drop(viewer)
@@ -310,16 +345,20 @@ local function Forget()
     viewer, zoom = nil, nil
 end
 
-local function FindViewer()
-    Forget()
-    page = resolve:GetCurrentPage() or page
+local function FindTimeline()
     local project = resolve:GetProjectManager():GetCurrentProject()
     local current = project and project:GetCurrentTimeline()
-    if not current then return end
-    timeline = {
+    timeline = current and {
         w = tonumber(current:GetSetting("timelineResolutionWidth")),
         h = tonumber(current:GetSetting("timelineResolutionHeight")),
     }
+    return timeline
+end
+
+local function FindViewer()
+    Forget()
+    page = resolve:GetCurrentPage() or page
+    if not FindTimeline() then return end
     local window = MainWindow()
     if not window or not VIEWERS[page] then return end
     local out = ffi.new("void*[1]")
@@ -330,7 +369,7 @@ local function FindViewer()
         local ok, rect = pcall(Rect, element)
         if ok and (not area or rect.left > area.left) then
             Drop(viewer)
-            viewer, area = element, rect
+            viewer, area, seen = element, rect, rect
         else
             Drop(element)
         end
@@ -347,6 +386,16 @@ local function FindViewer()
         end
     end
     Drop(root)
+end
+
+-- Searching is slow work for Resolve, so the viewer is only looked up again when it has changed.
+local function Recheck()
+    local ok, area = false, nil
+    if viewer and zoom then ok, area = pcall(Rect, viewer) end
+    if not ok or area.left ~= seen.left or area.top ~= seen.top or area.right ~= seen.right
+        or area.bottom ~= seen.bottom or not pcall(FindTimeline) or not timeline then
+        Forget()
+    end
 end
 
 -- Returns the picture in the units windows are placed in, and how it is zoomed.
@@ -448,6 +497,9 @@ local function Refresh()
     elseif spot then
         Place(spot)
         Say(zoomed and "The viewer isn't on Fit, so the overlay may be a little off." or "This won't show in your export.")
+    elseif uia and not timeline then
+        Place(nil)
+        Say("Open a timeline to see the overlay.")
     elseif uia and misses < 10 then
         Place(nil)
     else
@@ -517,22 +569,36 @@ end
 
 framer.On[PANEL .. ".framer"].Close = StopFraming
 
-panel.On[PANEL].Close = function() disp:ExitLoop() end
+panel.On[PANEL].Close = function()
+    local rect = uia and MainWindow() and user32.IsIconic(panel_window) == 0 and ffi.new("DSZ_Rect")
+    if rect and user32.GetWindowRect(panel_window, rect) ~= 0 then
+        corner = { rect.left, rect.top }
+        SaveSettings()
+    end
+    disp:ExitLoop()
+end
 
 function disp.On.Timeout(ev)
     if ev.who ~= "Follow" or not following then return end
-    if not framing and not ResolveInFront() then return Place(nil) end
+    if not framing and not InSight() then return Place(nil) end
     ticks = ticks + 1
     if ticks % 4 == 0 then
         local now = resolve:GetCurrentPage()
         if now and now ~= page then return StopFraming() end
     end
-    if ticks % 10 == 0 then Forget() end
+    if ticks % 10 == 0 then Recheck() end
     Refresh()
 end
 
 if has_ffi then pcall(MAC and StartMac or StartAutomation) end
 panel:Show()
+-- Opens the panel where you left it, unless that screen is gone.
+if corner and uia and MainWindow() then
+    local place = ffi.new("DSZ_Rect", corner[1], corner[2], corner[1] + 100, corner[2] + 30)
+    if user32.MonitorFromRect(place, 0) ~= nil then
+        user32.SetWindowPos(panel_window, nil, corner[1], corner[2], 0, 0, 0x15)
+    end
+end
 Update()
 disp:RunLoop()
 timer:Stop()
