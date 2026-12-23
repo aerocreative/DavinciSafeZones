@@ -1,0 +1,2 @@
+#!/bin/bash
+pkill -x ShotcutSafeZones || true # an update can't replace the app while it's open

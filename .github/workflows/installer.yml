@@ -134,7 +134,16 @@ jobs:
         with:
           persist-credentials: false
       - name: Build
-        run: bash shotcut/mac/build.sh
+        run: mac/build.sh
+      - name: Install and update both
+        run: mac/test-installers.sh
+      - name: Try the Resolve version's window check
+        run: |
+          brew install luajit > /dev/null 2>&1
+          open -a TextEdit && sleep 5
+          [ "$(luajit mac/test-front.lua DavinciSafeZones.lua TextEdit)" = true ]
+          [ "$(luajit mac/test-front.lua DavinciSafeZones.lua Resolve)" = false ]
+          pkill TextEdit
       - name: Get Shotcut and check it is the real one
         run: |
           curl -fsSL "$SHOTCUT_URL" -o "$RUNNER_TEMP/shotcut.dmg"
@@ -146,7 +155,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/shots"
           xcrun swiftc -swift-version 5 shotcut/mac/test.swift -o "$RUNNER_TEMP/test"
-          "$RUNNER_TEMP/test" "$RUNNER_TEMP/Shotcut.app" dist/mac-shotcut/Applications/ShotcutSafeZones.app "$RUNNER_TEMP/shots" || failed=1
+          "$RUNNER_TEMP/test" "$RUNNER_TEMP/Shotcut.app" /Applications/ShotcutSafeZones.app "$RUNNER_TEMP/shots" || failed=1
           cd "$RUNNER_TEMP/shots"
           for f in failed 1080x1920; do [ -f $f.png ] && sips -s format jpeg -s formatOptions 60 -Z 1300 $f.png --out $f.jpg > /dev/null && base64 -b 900 -i $f.jpg | sed "s/^/IMG$f /"; done
           exit ${failed:-0}

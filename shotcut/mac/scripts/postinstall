@@ -1,0 +1,4 @@
+#!/bin/bash
+# The app isn't signed, so macOS drops its Accessibility permission when it changes but leaves
+# the switch on. Clearing it makes macOS ask again.
+tccutil reset Accessibility com.aerocreative.ShotcutSafeZones || true

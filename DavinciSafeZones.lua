@@ -6,8 +6,11 @@ local ui = fusion.UIManager
 local disp = bmd.UIDispatcher(ui)
 
 local PANEL = "com.aerocreative.DavinciSafeZones"
-local FOLDER = os.getenv("PROGRAMDATA") .. "/Blackmagic Design/DaVinci Resolve/Support/DavinciSafeZones/"
-local SETTINGS = FOLDER .. "settings.txt"
+local MAC = not os.getenv("PROGRAMDATA")
+local FOLDER = MAC and "/Library/Application Support/Blackmagic Design/DaVinci Resolve/DavinciSafeZones/"
+    or os.getenv("PROGRAMDATA") .. "/Blackmagic Design/DaVinci Resolve/Support/DavinciSafeZones/"
+local SETTINGS = MAC and os.getenv("HOME") .. "/Library/Preferences/com.aerocreative.DavinciSafeZones.txt"
+    or FOLDER .. "settings.txt"
 local APPS = { { "tiktok", "TikTok" }, { "reels", "Instagram Reels" }, { "shorts", "YouTube Shorts" } }
 
 -- What Resolve calls its viewer on each page. Media is left out because it shows source clips.
@@ -65,6 +68,8 @@ local function Frame(spot)
 end
 
 LoadSettings()
+-- Resolve hides its viewer from macOS Accessibility, so on a Mac you line the overlay up yourself.
+if MAC then snap = false end
 
 local overlays = {}
 for _, app in ipairs(APPS) do
@@ -83,6 +88,7 @@ for _, app in ipairs(APPS) do
     win:SetAttribute("WA_TranslucentBackground", true)
     win:SetAttribute("WA_TransparentForMouseEvents", true)
     win:SetAttribute("WA_ShowWithoutActivating", true)
+    win:SetAttribute("WA_MacAlwaysShowToolWindow", true) -- or it hides when you click in Resolve
     overlays[app[1]] = win
 end
 
@@ -90,7 +96,9 @@ local rows = { Spacing = 8 }
 for _, app in ipairs(APPS) do
     rows[#rows + 1] = ui:CheckBox({ ID = app[1], Text = app[2], Checked = shown[app[1]] or false, Weight = 0 })
 end
-rows[#rows + 1] = ui:CheckBox({ ID = "Snap", Text = "Snap to the viewer", Checked = snap, Weight = 0 })
+if not MAC then
+    rows[#rows + 1] = ui:CheckBox({ ID = "Snap", Text = "Snap to the viewer", Checked = snap, Weight = 0 })
+end
 rows[#rows + 1] = ui:Button({ ID = "LineUp", Text = "Line up with the viewer", Enabled = not snap, Weight = 0 })
 rows[#rows + 1] = ui:Label({ ID = "Status", WordWrap = true, Alignment = { AlignTop = true }, Weight = 1 })
 
@@ -122,6 +130,7 @@ local framer = disp:AddWindow({
 -- The numbers passed to Call are positions in the IUIAutomation interfaces.
 local has_ffi, ffi = pcall(require, "ffi")
 local user32, shcore, uia, main
+local cf, cg
 local conditions, types = {}, {}
 
 -- LuaJIT never frees a parsed signature and stops after about 16,000, so each is parsed once.
@@ -179,6 +188,23 @@ local function StartAutomation()
     local out = ffi.new("void*[1]")
     Check(ole32.CoCreateInstance(class, nil, 1, interface, out))
     uia = Own(out)
+end
+
+local function StartMac()
+    ffi.cdef([[
+        const void* CGWindowListCopyWindowInfo(uint32_t, uint32_t);
+        extern const void* const kCGWindowLayer;
+        extern const void* const kCGWindowOwnerName;
+        long CFArrayGetCount(const void*);
+        const void* CFArrayGetValueAtIndex(const void*, long);
+        const void* CFDictionaryGetValue(const void*, const void*);
+        unsigned char CFNumberGetValue(const void*, long, void*);
+        unsigned char CFStringGetCString(const void*, char*, long, uint32_t);
+        void CFRelease(const void*);
+    ]])
+    local frameworks = "/System/Library/Frameworks/"
+    cf = ffi.load(frameworks .. "CoreFoundation.framework/CoreFoundation")
+    cg = ffi.load(frameworks .. "CoreGraphics.framework/CoreGraphics")
 end
 
 local function Condition(class)
@@ -243,7 +269,27 @@ local function MainWindow()
     end
 end
 
+-- macOS lists every window from front to back. Layer 0 leaves out panels and overlays.
+local function MacInFront()
+    if not cg then return true end
+    local list, front = cg.CGWindowListCopyWindowInfo(17, 0), nil
+    if list == nil then return true end
+    local layer, name = ffi.new("int[1]"), ffi.new("char[256]")
+    for i = 0, tonumber(cf.CFArrayGetCount(list)) - 1 do
+        local window = cf.CFArrayGetValueAtIndex(list, i)
+        cf.CFNumberGetValue(cf.CFDictionaryGetValue(window, cg.kCGWindowLayer), 9, layer)
+        local owner = cf.CFDictionaryGetValue(window, cg.kCGWindowOwnerName)
+        if layer[0] == 0 and owner ~= nil and cf.CFStringGetCString(owner, name, 256, 0x08000100) ~= 0 then
+            front = ffi.string(name)
+            break
+        end
+    end
+    cf.CFRelease(list)
+    return front == nil or front:find("Resolve") ~= nil or front:find("[Ff]u[Ss]cript") ~= nil
+end
+
 local function ResolveInFront()
+    if MAC then return MacInFront() end
     if not uia then return true end
     local window = MainWindow()
     if not window then return true end
@@ -442,10 +488,12 @@ for _, app in ipairs(APPS) do
     end
 end
 
-function panel.On.Snap.Clicked()
-    snap = items.Snap.Checked
-    SaveSettings()
-    StopFraming()
+if not MAC then
+    function panel.On.Snap.Clicked()
+        snap = items.Snap.Checked
+        SaveSettings()
+        StopFraming()
+    end
 end
 
 function panel.On.LineUp.Clicked()
@@ -483,7 +531,7 @@ function disp.On.Timeout(ev)
     Refresh()
 end
 
-if has_ffi then pcall(StartAutomation) end
+if has_ffi then pcall(MAC and StartMac or StartAutomation) end
 panel:Show()
 Update()
 disp:RunLoop()
