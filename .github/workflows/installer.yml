@@ -123,7 +123,7 @@ jobs:
             if ($LASTEXITCODE) { throw "The Resolve release is not marked as the latest" }
           }
   mac:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 20
     continue-on-error: ${{ github.event_name == 'workflow_dispatch' && github.ref_name != 'main' }}
     env:
