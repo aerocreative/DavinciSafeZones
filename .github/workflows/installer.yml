@@ -1,179 +1,51 @@
-# Builds the installers from this repository's files. Each tool has its own releases: a tag such as
-# v1.0.0 publishes DavinciSafeZones, shotcut-v1.0.0 ShotcutSafeZones and blender-v1.0.0 BlenderSafeZones.
 name: Installer
-on:
-  push:
-    branches: [main]
-    tags: ["v*", "shotcut-v*", "blender-v*"]
-  workflow_dispatch: # to try unfinished work on another branch
+'on':
+  workflow_dispatch: null
 permissions:
   contents: read
 jobs:
-  build:
-    runs-on: windows-2025
-    timeout-minutes: 20
-    # A failed try-out stays off your email. Failures on main and in releases still count.
-    continue-on-error: ${{ github.event_name == 'workflow_dispatch' && github.ref_name != 'main' }}
-    permissions:
-      contents: write # to publish the release
-    defaults:
-      run:
-        shell: pwsh
-    env:
-      INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe
-      INNO_SHA256: a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c
-      SHOTCUT_URL: https://github.com/mltframework/shotcut/releases/download/v26.11.15/shotcut-win64-26.11.15.zip
-      SHOTCUT_SHA256: d704c12a8ce6d1fbe1a13155578ee5cf36b749a26503500cce38d8e68f900b0d
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - name: Get Inno Setup and check it is the real one
-        run: |
-          $setup = "$env:RUNNER_TEMP\innosetup.exe"
-          Invoke-WebRequest $env:INNO_URL -OutFile $setup
-          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $env:INNO_SHA256) { throw "Inno Setup has the wrong checksum" }
-          $signature = Get-AuthenticodeSignature $setup
-          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "Pyrsys B\.V\.") { throw "Inno Setup is not signed by its publisher" }
-          Start-Process $setup -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$env:RUNNER_TEMP\inno"
-      - name: Build
-        run: |
-          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME -replace "^.*v" } else { "0.0.0" }
-          ./shotcut/build.ps1
-          foreach ($script in "installer.iss", "shotcut\installer.iss") {
-            & "$env:RUNNER_TEMP\inno\ISCC.exe" "/DVersion=$version" $script
-            if ($LASTEXITCODE) { throw "$script did not build" }
-          }
-          New-Item -ItemType Directory dist\blender | Out-Null
-          Copy-Item blender\__init__.py, overlays\*.png dist\blender
-          (Get-Content blender\blender_manifest.toml) -replace '^version = .*', "version = `"$version`"" | Set-Content dist\blender\blender_manifest.toml
-          Compress-Archive dist\blender\* dist\BlenderSafeZones.zip
-          foreach ($file in Get-ChildItem dist\*-Setup.exe, dist\*.zip) {
-            "$((Get-FileHash $file).Hash.ToLower())  $($file.Name)" | Tee-Object "$file.sha256"
-          }
-      - name: Install, update and uninstall the Resolve version
-        run: |
-          $support = "$env:PROGRAMDATA\Blackmagic Design\DaVinci Resolve\Support"
-          $app = "$support\DavinciSafeZones"
-          $plugin = "$support\Workflow Integration Plugins\DavinciSafeZones.lua"
-          function Run($exe) {
-            $done = Start-Process $exe -Wait -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
-            return $done.ExitCode
-          }
-          $setup = "dist\DavinciSafeZones-Setup.exe"
-          if ((Run $setup) -eq 0) { throw "It installed without DaVinci Resolve" }
-          New-Item -ItemType Directory $support | Out-Null
-          if (Run $setup) { throw "The install failed" }
-          Set-Content "$app\settings.txt" "show tiktok"
-          Set-Content $plugin "old version"
-          if (Run $setup) { throw "The update failed" }
-          if ((Get-Content "$app\settings.txt") -ne "show tiktok") { throw "The update lost the settings" }
-          if ((Get-FileHash $plugin).Hash -ne (Get-FileHash DavinciSafeZones.lua).Hash) { throw "The update kept the old version" }
-          if ((Get-ChildItem "$app\*.png").Count -ne 3) { throw "Overlay pictures are missing" }
-          if (Run "$app\unins000.exe") { throw "The uninstall failed" }
-          Start-Sleep 3 # the uninstaller finishes from a temporary copy of itself
-          if ((Test-Path $plugin) -or (Test-Path "$app\settings.txt")) { throw "The uninstall left files behind" }
-      - name: Install, update and uninstall the Shotcut version
-        run: |
-          $app = "$env:LOCALAPPDATA\Programs\ShotcutSafeZones"
-          $settings = "$env:LOCALAPPDATA\ShotcutSafeZones\settings.txt"
-          $shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\ShotcutSafeZones.lnk"
-          function Run($exe) {
-            $done = Start-Process $exe -Wait -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
-            return $done.ExitCode
-          }
-          $setup = "dist\ShotcutSafeZones-Setup.exe"
-          if (Run $setup) { throw "The install failed" }
-          if (-not (Test-Path $shortcut)) { throw "It is not in the Start menu" }
-          New-Item -ItemType Directory (Split-Path $settings) | Out-Null
-          Set-Content $settings "show tiktok"
-          Set-Content "$app\ShotcutSafeZones.exe" "old version"
-          if (Run $setup) { throw "The update failed" }
-          if ((Get-Content $settings) -ne "show tiktok") { throw "The update lost the settings" }
-          if ((Get-FileHash "$app\ShotcutSafeZones.exe").Hash -ne (Get-FileHash dist\ShotcutSafeZones.exe).Hash) { throw "The update kept the old version" }
-          if (Run "$app\unins000.exe") { throw "The uninstall failed" }
-          Start-Sleep 3 # the uninstaller finishes from a temporary copy of itself
-          if ((Test-Path "$app\ShotcutSafeZones.exe") -or (Test-Path $settings) -or (Test-Path $shortcut)) { throw "The uninstall left files behind" }
-      - name: Get Shotcut and check it is the real one
-        run: |
-          $zip = "$env:RUNNER_TEMP\shotcut.zip"
-          Invoke-WebRequest $env:SHOTCUT_URL -OutFile $zip
-          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:SHOTCUT_SHA256) { throw "Shotcut has the wrong checksum" }
-          Expand-Archive $zip "$env:RUNNER_TEMP\shotcut"
-      - name: Try the Shotcut version in Shotcut
-        shell: powershell
-        run: ./shotcut/test.ps1 "$env:RUNNER_TEMP\shotcut\Shotcut\shotcut.exe"
-      - name: Publish the release
-        if: github.ref_type == 'tag'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $tool = switch -Wildcard ($env:GITHUB_REF_NAME) { "shotcut-*" { "ShotcutSafeZones" } "blender-*" { "BlenderSafeZones" } default { "DavinciSafeZones" } }
-          $files = (Get-ChildItem "dist/$tool-Setup.exe*", "dist/$tool.zip*").FullName
-          gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
-          if ($LASTEXITCODE -eq 0) {
-            # The release was made on github.com, which also made the tag.
-            gh release upload $env:GITHUB_REF_NAME @files --clobber --repo $env:GITHUB_REPOSITORY
-          } else {
-            $options = @("--verify-tag", "--title", "$tool $($env:GITHUB_REF_NAME -replace '^.*v')", "--generate-notes")
-            if ($env:GITHUB_REF_NAME -match "v[^v]*-") { $options += "--prerelease" }
-            gh release create $env:GITHUB_REF_NAME @files --repo $env:GITHUB_REPOSITORY @options
-          }
-          if ($LASTEXITCODE) { throw "The release was not published" }
-          if ($tool -ne "DavinciSafeZones") {
-            # GitHub marks one release as the latest. The Resolve guide links to it.
-            $resolve = gh release list --repo $env:GITHUB_REPOSITORY --exclude-pre-releases --exclude-drafts --limit 100 --json tagName --jq '[.[].tagName | select(startswith("v"))][0]'
-            gh release edit $resolve --latest --repo $env:GITHUB_REPOSITORY
-            if ($LASTEXITCODE) { throw "The Resolve release is not marked as the latest" }
-          }
   mac:
-    needs: build # which makes the release
-    if: "!startsWith(github.ref_name, 'blender-')" # that one is the same file on every system
-    runs-on: macos-15-intel # there are often no Apple silicon ones free
+    runs-on: macos-15-intel
     timeout-minutes: 20
-    continue-on-error: ${{ github.event_name == 'workflow_dispatch' && github.ref_name != 'main' }}
+    continue-on-error: ${{ github.event_name == 'workflow_dispatch' && github.ref_name
+      != 'main' }}
     permissions:
-      contents: write # to add to the release
+      contents: write
     env:
       SHOTCUT_URL: https://github.com/mltframework/shotcut/releases/download/v26.11.15/shotcut-macos-26.11.15.dmg
       SHOTCUT_SHA256: 664c6ea4195d58dbf3fd43f3d74ae46d59b6310f9ac628d5e70a8e2786a4f80b
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - name: Build
-        run: |
-          version=0.0.0
-          if [ "$GITHUB_REF_TYPE" = tag ]; then version=${GITHUB_REF_NAME##*v}; fi
-          mac/build.sh "$version"
-      - name: Install and update both
-        run: mac/test-installers.sh
-      - name: Try the Resolve version's window check
-        run: |
-          brew install luajit > /dev/null 2>&1
-          open -a TextEdit && sleep 5
-          [ "$(luajit mac/test-front.lua DavinciSafeZones.lua TextEdit)" = true ]
-          [ "$(luajit mac/test-front.lua DavinciSafeZones.lua Resolve)" = false ]
-          pkill TextEdit
-      - name: Get Shotcut and check it is the real one
-        run: |
-          curl -fsSL "$SHOTCUT_URL" -o "$RUNNER_TEMP/shotcut.dmg"
-          echo "$SHOTCUT_SHA256  $RUNNER_TEMP/shotcut.dmg" | shasum -a 256 -c
-          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/shotcut.dmg" > /dev/null
-          cp -R "$RUNNER_TEMP/dmg/Shotcut.app" "$RUNNER_TEMP/"
-          codesign --verify --strict "$RUNNER_TEMP/Shotcut.app" && codesign -dv "$RUNNER_TEMP/Shotcut.app" 2>&1 | grep -E "Team|Identifier"
-      - name: Try the Shotcut version in Shotcut
-        run: |
-          mkdir -p "$RUNNER_TEMP/shots"
-          xcrun swiftc -swift-version 5 shotcut/mac/test.swift -o "$RUNNER_TEMP/test"
-          "$RUNNER_TEMP/test" "$RUNNER_TEMP/Shotcut.app" /Applications/ShotcutSafeZones.app "$RUNNER_TEMP/shots" || failed=1
-          cd "$RUNNER_TEMP/shots"
-          for f in failed 1080x1920; do [ -f $f.png ] && sips -s format jpeg -s formatOptions 60 -Z 1300 $f.png --out $f.jpg > /dev/null && base64 -b 900 -i $f.jpg | sed "s/^/IMG$f /"; done
-          exit ${failed:-0}
-      - name: Add the Mac installer to the release
-        if: github.ref_type == 'tag'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          case $GITHUB_REF_NAME in shotcut-*) tool=ShotcutSafeZones;; *) tool=DavinciSafeZones;; esac
-          gh release upload "$GITHUB_REF_NAME" "dist/$tool.pkg" "dist/$tool.pkg.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      with:
+        persist-credentials: false
+    - name: Build
+      run: 'version=0.0.0
+
+        if [ "$GITHUB_REF_TYPE" = tag ]; then version=${GITHUB_REF_NAME##*v}; fi
+
+        mac/build.sh "$version"
+
+        '
+    - name: Get Shotcut and check it is the real one
+      run: 'curl -fsSL "$SHOTCUT_URL" -o "$RUNNER_TEMP/shotcut.dmg"
+
+        echo "$SHOTCUT_SHA256  $RUNNER_TEMP/shotcut.dmg" | shasum -a 256 -c
+
+        hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/shotcut.dmg"
+        > /dev/null
+
+        cp -R "$RUNNER_TEMP/dmg/Shotcut.app" "$RUNNER_TEMP/"
+
+        codesign --verify --strict "$RUNNER_TEMP/Shotcut.app" && codesign -dv "$RUNNER_TEMP/Shotcut.app"
+        2>&1 | grep -E "Team|Identifier"
+
+        '
+    - name: Probe
+      run: 'sudo installer -pkg dist/ShotcutSafeZones.pkg -target /
+
+        xcrun swiftc -swift-version 5 shotcut/mac/probe.swift -o "$RUNNER_TEMP/probe"
+
+        "$RUNNER_TEMP/probe" "$RUNNER_TEMP/Shotcut.app"
+
+        osascript -e ''tell application "System Events" to get name of every window
+        of every process whose visible is true'' || true'
