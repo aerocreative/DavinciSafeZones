@@ -23,7 +23,6 @@ To check the file before you run it, open PowerShell in your Downloads folder an
 
 1. Download `ShotcutSafeZones.pkg` from the same page.
 2. Open it and follow the steps. It asks for your Mac password.
-3. Open ShotcutSafeZones from your Applications folder and tick an app. macOS asks if it may use Accessibility. Click **Open System Settings** and turn on ShotcutSafeZones. That's how it finds Shotcut's player on your screen.
 
 macOS will say it can't check the installer, because it isn't signed with a paid Apple account. Close that message, open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
 
@@ -33,15 +32,29 @@ macOS will say it can't check the installer, because it isn't signed with a paid
 2. Open ShotcutSafeZones from the Start menu, or from Applications on a Mac.
 3. Tick the app you're posting to. You can tick more than one.
 
-The overlay finds Shotcut's player and stays on the picture when you move or resize things. Clicks go through to Shotcut. When another program is in front or a Shotcut window covers the player, the overlay hides. Next time you open it, the same apps will be ticked.
+On Windows, the overlay finds Shotcut's player by itself and stays on the picture when you move or resize things. On a Mac, you show it where the picture is, as described below.
+
+Clicks go through to Shotcut. When another program is in front or a Shotcut window covers the player, the overlay hides. Next time you open it, the same apps will be ticked.
 
 Keep the player on **Zoom Fit**. If you zoom in or out, the overlay hides until you go back.
+
+### Line it up on a Mac
+
+Shotcut on a Mac doesn't tell other apps where its player is, so you do this once:
+
+1. Click **Line up with the player**. A see-through window appears.
+2. Drag it over the picture and pull its edges until it covers the whole picture. Leave out the black bars.
+3. Click **Done**.
+
+The overlay now moves along with Shotcut's window. The app remembers one spot for each window size, so it asks again the first time you use a new size. Line it up again yourself if you resize a panel inside Shotcut or switch between a vertical and a wide project, because the app can't notice that.
+
+### Wide projects
 
 In a wide project, the overlay sits on the vertical slice in the middle.
 
 ## Update or remove
 
-To update, close ShotcutSafeZones and run the newer installer. It keeps your settings. On a Mac, you'll have to turn on Accessibility again after an update.
+To update, close ShotcutSafeZones and run the newer installer. It keeps your settings.
 
 To remove it on Windows, go to **Settings > Apps > Installed apps**. On a Mac, drag ShotcutSafeZones from Applications to the Trash.
 

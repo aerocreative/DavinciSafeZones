@@ -56,10 +56,11 @@ func press(_ title: String) {
     AXUIElementPerformAction(box, kAXPressAction as CFString)
 }
 func says(_ words: String) -> Bool { windows("ours").flatMap { all($0) }.contains { text($0, kAXValueAttribute).contains(words) } }
-func overlay() -> CGRect? {
+func overlay() -> CGRect? { ours("ShotcutSafeZones overlay") }
+func ours(_ title: String) -> CGRect? {
     let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String: Any]]
     let ours = list.first { $0[kCGWindowOwnerPID as String] as? pid_t == started["ours"]!.processIdentifier
-        && $0[kCGWindowName as String] as? String == "ShotcutSafeZones overlay" }
+        && $0[kCGWindowName as String] as? String == title }
     return ours.map { CGRect(dictionaryRepresentation: $0[kCGWindowBounds as String] as! CFDictionary)! }
 }
 func shown() -> Bool? { overlay() == nil ? nil : true }
@@ -96,6 +97,33 @@ func checkPosition(_ when: String, _ picture: CGRect) {
     let off = [box.minX - wanted.minX, box.maxX - wanted.maxX, box.minY - wanted.minY, box.maxY - wanted.maxY].map(abs).max()!
     if off > 2 { fail("\(when), the overlay is \(off) points off") }
 }
+func drag(from: CGPoint, to: CGPoint) {
+    func mouse(_ type: CGEventType, _ point: CGPoint) {
+        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)!.post(tap: .cghidEventTap)
+        pause(0.05)
+    }
+    mouse(.mouseMoved, from)
+    pause(0.3)
+    mouse(.leftMouseDown, from)
+    for i in 1...10 {
+        let part = CGFloat(i) / 10
+        mouse(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part))
+    }
+    pause(0.2)
+    mouse(.leftMouseUp, to)
+    pause(0.5)
+}
+// Lines the overlay up with the mouse, the way a person does.
+func lineUp(_ picture: CGRect) {
+    press("Line up with the player")
+    let start = wait("the line-up window") { ours("Cover the picture with this window") }
+    drag(from: CGPoint(x: start.midX, y: start.midY), to: CGPoint(x: start.midX + picture.minX - start.minX, y: start.midY + picture.minY - start.minY))
+    let moved = ours("Cover the picture with this window")!, corner = CGPoint(x: moved.maxX - 2, y: moved.maxY - 2)
+    drag(from: corner, to: CGPoint(x: corner.x + picture.maxX - moved.maxX, y: corner.y + picture.maxY - moved.maxY))
+    print("picture \(picture), line-up window \(start), then \(moved), then \(ours("Cover the picture with this window")!)")
+    shoot("lineup")
+    press("Done")
+}
 func front(_ name: String) { NSRunningApplication(processIdentifier: process(name))!.activate(options: .activateIgnoringOtherApps) }
 
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -112,12 +140,11 @@ for size in ["1080x1920", "1920x1080"] {
     """.write(toFile: project, atomically: true, encoding: .utf8)
     let before = try! Data(contentsOf: URL(fileURLWithPath: project))
     UserDefaults(suiteName: "com.aerocreative.ShotcutSafeZones")!.removeObject(forKey: "shown")
+    UserDefaults(suiteName: "com.aerocreative.ShotcutSafeZones")!.removeObject(forKey: "spots")
 
     run("shotcut", shotcutApp, [project])
     let window = wait("Shotcut to open \(size)") { windows("shotcut").first { text($0, kAXTitleAttribute).contains(size) } }
     print("title: \(text(window, kAXTitleAttribute))")
-    let video = all(window).filter { text($0, kAXIdentifierAttribute).contains("VideoWidget") }
-    video.forEach { print("player: \(text($0, kAXIdentifierAttribute)) \(text($0, kAXRoleAttribute))") }
     wait("the picture", magenta)
     pause(3)
     let picture = magenta()!
@@ -128,6 +155,8 @@ for size in ["1080x1920", "1920x1080"] {
     AXUIElementSetAttributeValue(panel, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &corner)!)
     if overlay() != nil { fail("the overlay is on before anything is ticked") }
     ["TikTok", "Instagram Reels", "YouTube Shorts"].forEach(press)
+    wait("the panel to ask for a line-up") { says("Click the button to show where the picture is.") ? true : nil }
+    lineUp(picture)
     wait("the overlay", shown)
     checkPosition("\(size), first shown", picture)
     if !says("This won't show in your export.") { fail("the panel says something else") }
@@ -139,14 +168,27 @@ for size in ["1080x1920", "1920x1080"] {
     front("shotcut")
 
     // Move and resize Shotcut. The magenta is only measured while the overlay is off.
-    var origin = CGPoint(x: 40, y: 60), new = CGSize(width: 1000, height: 700)
+    var origin = CGPoint(x: 40, y: 60), old = CGSize(), new = CGSize(width: 1000, height: 700)
+    AXValueGetValue(value(window, kAXSizeAttribute) as! AXValue, .cgSize, &old)
     AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
-    AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &new)!)
     pause(3)
     let moved = magenta()!
     press("TikTok")
     wait("the overlay", shown)
-    checkPosition("\(size), after a resize", moved)
+    checkPosition("\(size), after a move", moved)
+    press("TikTok")
+    AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &new)!)
+    pause(3)
+    let resized = magenta()!
+    press("TikTok")
+    wait("the panel to ask for a new line-up") { says("Shotcut's window has a new size.") ? true : nil }
+    if overlay() != nil { fail("the overlay is in the wrong place after a resize") }
+    lineUp(resized)
+    wait("the overlay", shown)
+    checkPosition("\(size), after a resize", resized)
+    AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &old)!)
+    pause(3)
+    checkPosition("\(size), back at the first size", moved)
 
     guard let zoom = all(window).first(where: { text($0, kAXHelpAttribute) == "Toggle zoom" || text($0, kAXDescriptionAttribute) == "Toggle zoom" }) else {
         all(window).filter { text($0, kAXIdentifierAttribute).contains("Player") }.forEach {
