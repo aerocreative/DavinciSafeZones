@@ -2,7 +2,7 @@
 
 An overlay for DaVinci Resolve that shows where TikTok, Instagram Reels and YouTube Shorts will cover your vertical video. Turn it on while you edit and you can see if a title is about to end up under the like button.
 
-Editing in something else? There's [ShotcutSafeZones](shotcut/README.md) for Shotcut and [BlenderSafeZones](blender/README.md) for Blender's video editor.
+Editing in something else? There's [PremiereSafeZones](premiere/README.md) for Premiere Pro, [ShotcutSafeZones](shotcut/README.md) for Shotcut and [BlenderSafeZones](blender/README.md) for Blender's video editor.
 
 ![TikTok, Reels and Shorts](preview.png)
 

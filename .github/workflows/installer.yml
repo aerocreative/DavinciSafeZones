@@ -1,10 +1,10 @@
 # Builds the installers from this repository's files. Each tool has its own releases: a tag such as
-# v1.0.0 publishes DavinciSafeZones, shotcut-v1.0.0 ShotcutSafeZones and blender-v1.0.0 BlenderSafeZones.
+# v1.0.0 publishes DavinciSafeZones, and shotcut-v1.0.0, premiere-v1.0.0 and blender-v1.0.0 the others.
 name: Installer
 on:
   push:
     branches: [main]
-    tags: ["v*", "shotcut-v*", "blender-v*"]
+    tags: ["v*", "shotcut-v*", "premiere-v*", "blender-v*"]
   workflow_dispatch: # to try unfinished work on another branch
 permissions:
   contents: read
@@ -39,10 +39,10 @@ jobs:
       - name: Build
         run: |
           $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME -replace "^.*v" } else { "0.0.0" }
-          ./shotcut/build.ps1
-          foreach ($script in "installer.iss", "shotcut\installer.iss") {
-            & "$env:RUNNER_TEMP\inno\ISCC.exe" "/DVersion=$version" $script
-            if ($LASTEXITCODE) { throw "$script did not build" }
+          ./windows/build.ps1
+          foreach ($options in @("installer.iss"), @("/DTool=ShotcutSafeZones", "windows\installer.iss"), @("/DTool=PremiereSafeZones", "windows\installer.iss")) {
+            & "$env:RUNNER_TEMP\inno\ISCC.exe" "/DVersion=$version" @options
+            if ($LASTEXITCODE) { throw "$options did not build" }
           }
           New-Item -ItemType Directory dist\blender | Out-Null
           Copy-Item blender\__init__.py, overlays\*.png dist\blender
@@ -73,27 +73,29 @@ jobs:
           if (Run "$app\unins000.exe") { throw "The uninstall failed" }
           Start-Sleep 3 # the uninstaller finishes from a temporary copy of itself
           if ((Test-Path $plugin) -or (Test-Path "$app\settings.txt")) { throw "The uninstall left files behind" }
-      - name: Install, update and uninstall the Shotcut version
+      - name: Install, update and uninstall the Shotcut and Premiere versions
         run: |
-          $app = "$env:LOCALAPPDATA\Programs\ShotcutSafeZones"
-          $settings = "$env:LOCALAPPDATA\ShotcutSafeZones\settings.txt"
-          $shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\ShotcutSafeZones.lnk"
           function Run($exe) {
             $done = Start-Process $exe -Wait -PassThru -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
             return $done.ExitCode
           }
-          $setup = "dist\ShotcutSafeZones-Setup.exe"
-          if (Run $setup) { throw "The install failed" }
-          if (-not (Test-Path $shortcut)) { throw "It is not in the Start menu" }
-          New-Item -ItemType Directory (Split-Path $settings) | Out-Null
-          Set-Content $settings "show tiktok"
-          Set-Content "$app\ShotcutSafeZones.exe" "old version"
-          if (Run $setup) { throw "The update failed" }
-          if ((Get-Content $settings) -ne "show tiktok") { throw "The update lost the settings" }
-          if ((Get-FileHash "$app\ShotcutSafeZones.exe").Hash -ne (Get-FileHash dist\ShotcutSafeZones.exe).Hash) { throw "The update kept the old version" }
-          if (Run "$app\unins000.exe") { throw "The uninstall failed" }
-          Start-Sleep 3 # the uninstaller finishes from a temporary copy of itself
-          if ((Test-Path "$app\ShotcutSafeZones.exe") -or (Test-Path $settings) -or (Test-Path $shortcut)) { throw "The uninstall left files behind" }
+          foreach ($tool in "ShotcutSafeZones", "PremiereSafeZones") {
+            $app = "$env:LOCALAPPDATA\Programs\$tool"
+            $settings = "$env:LOCALAPPDATA\$tool\settings.txt"
+            $shortcut = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\$tool.lnk"
+            $setup = "dist\$tool-Setup.exe"
+            if (Run $setup) { throw "The install failed" }
+            if (-not (Test-Path $shortcut)) { throw "It is not in the Start menu" }
+            New-Item -ItemType Directory (Split-Path $settings) | Out-Null
+            Set-Content $settings "show tiktok"
+            Set-Content "$app\$tool.exe" "old version"
+            if (Run $setup) { throw "The update failed" }
+            if ((Get-Content $settings) -ne "show tiktok") { throw "The update lost the settings" }
+            if ((Get-FileHash "$app\$tool.exe").Hash -ne (Get-FileHash dist\$tool.exe).Hash) { throw "The update kept the old version" }
+            if (Run "$app\unins000.exe") { throw "The uninstall failed" }
+            Start-Sleep 3 # the uninstaller finishes from a temporary copy of itself
+            if ((Test-Path "$app\$tool.exe") -or (Test-Path $settings) -or (Test-Path $shortcut)) { throw "The uninstall left files behind" }
+          }
       - name: Get Shotcut and check it is the real one
         run: |
           $zip = "$env:RUNNER_TEMP\shotcut.zip"
@@ -108,7 +110,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tool = switch -Wildcard ($env:GITHUB_REF_NAME) { "shotcut-*" { "ShotcutSafeZones" } "blender-*" { "BlenderSafeZones" } default { "DavinciSafeZones" } }
+          $tool = switch -Wildcard ($env:GITHUB_REF_NAME) { "shotcut-*" { "ShotcutSafeZones" } "premiere-*" { "PremiereSafeZones" } "blender-*" { "BlenderSafeZones" } default { "DavinciSafeZones" } }
           $files = (Get-ChildItem "dist/$tool-Setup.exe*", "dist/$tool.zip*").FullName
           gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) {
@@ -128,7 +130,8 @@ jobs:
           }
   mac:
     needs: build # which makes the release
-    if: "!startsWith(github.ref_name, 'blender-')" # that one is the same file on every system
+    # Blender's file is the same on every system, and Premiere has no Mac version.
+    if: ${{ !startsWith(github.ref_name, 'blender-') && !startsWith(github.ref_name, 'premiere-') }}
     runs-on: macos-15-intel # there are often no Apple silicon ones free
     timeout-minutes: 20
     continue-on-error: ${{ github.event_name == 'workflow_dispatch' && github.ref_name != 'main' }}

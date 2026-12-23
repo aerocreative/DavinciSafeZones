@@ -1,6 +1,6 @@
 # ShotcutSafeZones
 
-An overlay for the Shotcut video editor that shows where TikTok, Instagram Reels and YouTube Shorts will cover your vertical video. There are also versions for [DaVinci Resolve](../README.md) and [Blender](../blender/README.md).
+An overlay for the Shotcut video editor that shows where TikTok, Instagram Reels and YouTube Shorts will cover your vertical video. There are also versions for [DaVinci Resolve](../README.md), [Premiere Pro](../premiere/README.md) and [Blender](../blender/README.md).
 
 ![TikTok, Reels and Shorts](../preview.png)
 

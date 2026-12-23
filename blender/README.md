@@ -1,6 +1,6 @@
 # BlenderSafeZones
 
-An add-on for Blender's video editor that shows where TikTok, Instagram Reels and YouTube Shorts will cover your vertical video. For other programs, see [DavinciSafeZones](../README.md) and [ShotcutSafeZones](../shotcut/README.md).
+An add-on for Blender's video editor that shows where TikTok, Instagram Reels and YouTube Shorts will cover your vertical video. There are also versions for [DaVinci Resolve](../README.md), [Premiere Pro](../premiere/README.md) and [Shotcut](../shotcut/README.md).
 
 ![TikTok, Reels and Shorts](../preview.png)
 
