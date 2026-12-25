@@ -108,7 +108,9 @@ def register():
     bpy.utils.register_class(SafeZonesPreferences)
     bpy.utils.register_class(SEQUENCER_PT_safe_zones)
     handler = bpy.types.SpaceSequenceEditor.draw_handler_add(draw, (), "PREVIEW", "POST_VIEW")
-    bpy.app.timers.register(load)  # add-ons can't load pictures while Blender starts
+    # Add-ons can't load pictures while Blender starts. Persistent, because opening a project
+    # by double-clicking it would cancel the timer.
+    bpy.app.timers.register(load, persistent=True)
 
 
 def unregister():

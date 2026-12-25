@@ -80,10 +80,21 @@ partial class Host
         return box;
     }
 
+    // Minimized, or on another virtual desktop.
+    static bool Away(IntPtr window)
+    {
+        return Win.IsIconic(window) || Cloaked(window);
+    }
+
+    static bool Cloaked(IntPtr window)
+    {
+        int cloaked;
+        return Win.DwmGetWindowAttribute(window, 14, out cloaked, 4) == 0 && cloaked != 0;
+    }
+
     // False when another window covers the picture.
     static bool InSight(IntPtr window, int process, Box picture)
     {
-        if (Win.IsIconic(window)) return false;
         IntPtr front = Win.GetForegroundWindow();
         int owner;
         Win.GetWindowThreadProcessId(front, out owner);
@@ -109,9 +120,9 @@ partial class Host
         if (!Win.IsWindowVisible(window) || !Win.GetWindowRect(window, out box) || !box.Touches(picture)) return false;
         // Skips see-through layers, such as those of screen recorders, and windows that Windows itself hides.
         if ((Win.GetWindowLong(window, -20) & (0x20 | 0x08000000)) != 0) return false;
-        int owner, cloaked;
+        int owner;
         Win.GetWindowThreadProcessId(window, out owner);
-        return owner != OurProcess && (Win.DwmGetWindowAttribute(window, 14, out cloaked, 4) != 0 || cloaked == 0);
+        return owner != OurProcess && !Cloaked(window);
     }
 }
 
@@ -149,7 +160,7 @@ class Overlay : Window
         pictures.Children.Add(picture);
     }
 
-    public void Place(Box? place, ICollection<string> shown)
+    public void Place(Box? place, ICollection<string> shown, IntPtr panel)
     {
         foreach (Image picture in pictures.Children)
             picture.Visibility = shown.Contains((string)picture.Tag) ? Visibility.Visible : Visibility.Collapsed;
@@ -162,7 +173,9 @@ class Overlay : Window
         Win.GetWindowRect(handle, out now);
         if (!now.Equals(box))
             Win.SetWindowPos(handle, IntPtr.Zero, box.Left, box.Top, box.Width, box.Height, 0x0010 | 0x0004);
+        if (IsVisible) return;
         Show();
+        Win.SetWindowPos(handle, panel, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // or it covers the panel
     }
 }
 
@@ -272,7 +285,7 @@ static class Program
                     Box? place = any ? host.Find(out text) : null;
                     panel.Dispatcher.Invoke(() =>
                     {
-                        overlay.Place(place, shown);
+                        overlay.Place(place, shown, new WindowInteropHelper(panel).Handle);
                         status.Text = text;
                     });
                     changed.WaitOne(any ? 150 : Timeout.Infinite);

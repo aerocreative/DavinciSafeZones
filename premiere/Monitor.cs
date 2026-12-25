@@ -25,6 +25,11 @@ partial class Host
     // Returns where the 9:16 picture is, in real pixels, or null when the overlay should hide.
     public Box? Find(out string status)
     {
+        if (Away(window))
+        {
+            status = "Bring Premiere's window back to see the overlay.";
+            return null;
+        }
         string level = Zoom();
         if (level == null)
         {

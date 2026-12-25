@@ -32,6 +32,11 @@ partial class Host
             return null;
         }
         title = title ?? Title();
+        if (Away(window))
+        {
+            status = "Bring Shotcut's window back to see the overlay.";
+            return null;
+        }
         if (Zoomed())
         {
             status = "Set Shotcut's player to Zoom Fit to see the overlay.";
@@ -41,9 +46,12 @@ partial class Host
         Rect area;
         try
         {
-            if ((video == null || video.Current.IsOffscreen) && CanSearch())
+            area = Area();
+            if (area.IsEmpty && CanSearch())
+            {
                 video = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, VideoWidget);
-            area = video == null || video.Current.IsOffscreen ? Rect.Empty : video.Current.BoundingRectangle;
+                area = Area();
+            }
         }
         catch (Exception) // Shotcut closed, or it is too busy to answer
         {
@@ -67,6 +75,11 @@ partial class Host
         return InSight(window, process, picture) ? picture : (Box?)null;
     }
 
+    Rect Area()
+    {
+        return video == null || video.Current.IsOffscreen ? Rect.Empty : video.Current.BoundingRectangle;
+    }
+
     string Title()
     {
         var text = new StringBuilder(1024);
@@ -81,8 +94,12 @@ partial class Host
         {
             using (shotcut)
             {
-                window = shotcut.MainWindowHandle;
-                process = shotcut.Id;
+                try
+                {
+                    window = shotcut.MainWindowHandle;
+                    process = shotcut.Id;
+                }
+                catch (InvalidOperationException) { continue; } // it closed just now
             }
             if (Title() == null) continue;
             searched = DateTime.MinValue; // look for the player right away

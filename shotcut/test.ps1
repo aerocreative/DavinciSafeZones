@@ -139,13 +139,20 @@ foreach ($case in "1080x1920 1", "1920x1080 1", "1080x1920 1.5") {
     $app.CloseMainWindow() | Out-Null
     if (-not $app.WaitForExit(10000) -or $app.ExitCode) { throw "The app did not close cleanly: $($app.ExitCode)" }
     Start-Overlay
-    Panel | Out-Null
+    $panel = Panel
     Wait "the overlay to remember TikTok" { Shown } | Out-Null
+    $box = OverlayBox
+    [Screen]::MoveWindow($panel, $box.Left, $box.Top, 300, 200, $true) | Out-Null
 
     [Screen]::ShowWindow($window, 6) | Out-Null
     Wait "the overlay to hide with Shotcut" { -not (Shown) } | Out-Null
+    Wait "the panel to notice Shotcut is minimized" { Child $panel "Bring Shotcut's window back to see the overlay." } | Out-Null
     [Screen]::ShowWindow($window, 9) | Out-Null
     Wait "the overlay to come back with Shotcut" { Shown } | Out-Null
+    Start-Sleep 1
+    $box = New-Object Screen+Box; [Screen]::GetWindowRect($panel, [ref]$box) | Out-Null
+    $order = [Screen]::List()
+    if ($order.IndexOf(" $box ") -lt 0 -or $order.IndexOf(" $box ") -gt $order.IndexOf(" $(OverlayBox) ")) { throw "The overlay covers the panel:`n$order" }
     $other = Start-Process notepad -PassThru
     $note = Wait "Notepad" { $other.Refresh(); if ($other.MainWindowHandle -ne 0) { $other.MainWindowHandle } }
     $box = OverlayBox

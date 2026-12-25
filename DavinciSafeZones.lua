@@ -306,15 +306,24 @@ local function Touch(a, b)
     return a.left < b.right and b.left < a.right and a.top < b.bottom and b.top < a.bottom
 end
 
+-- Windows hides some windows itself, such as those on another virtual desktop.
+local function Cloaked(window)
+    local cloaked = ffi.new("int[1]")
+    return dwmapi.DwmGetWindowAttribute(window, 14, cloaked, 4) == 0 and cloaked[0] ~= 0
+end
+
+local function Over(window, area)
+    local rect = ffi.new("DSZ_Rect")
+    return user32.IsWindowVisible(window) ~= 0 and user32.GetWindowRect(window, rect) ~= 0 and Touch(rect, area)
+end
+
 -- Whether another program's window sits on this area.
 local function Covers(window, resolve_id, area)
-    local rect, id, cloaked = ffi.new("DSZ_Rect"), ffi.new("unsigned long[1]"), ffi.new("int[1]")
+    local id = ffi.new("unsigned long[1]")
     user32.GetWindowThreadProcessId(window, id)
-    return id[0] ~= resolve_id and user32.IsWindowVisible(window) ~= 0
-        and user32.GetWindowRect(window, rect) ~= 0 and Touch(rect, area)
-        -- Skips see-through layers, such as those of screen recorders, and windows that Windows itself hides.
-        and bit.band(user32.GetWindowLongA(window, -20), 0x08000020) == 0
-        and (dwmapi.DwmGetWindowAttribute(window, 14, cloaked, 4) ~= 0 or cloaked[0] == 0)
+    return id[0] ~= resolve_id and Over(window, area)
+        -- Skips see-through layers, such as those of screen recorders.
+        and bit.band(user32.GetWindowLongA(window, -20), 0x08000020) == 0 and not Cloaked(window)
 end
 
 local function Covered(window, resolve_id)
@@ -334,13 +343,19 @@ local function InSight()
     if not uia then return true end
     local window = MainWindow()
     if not window then return true end
-    if user32.IsIconic(window) ~= 0 then return false end
+    if user32.IsIconic(window) ~= 0 or Cloaked(window) then return false end
     local ours, front = ffi.new("unsigned long[1]"), ffi.new("unsigned long[1]")
     user32.GetWindowThreadProcessId(window, ours)
-    user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), front)
+    local top = user32.GetForegroundWindow()
+    user32.GetWindowThreadProcessId(top, front)
     local was_behind = behind
     behind = ours[0] ~= front[0]
-    if not behind then return true end
+    if not behind then
+        -- While you work in Resolve, only a window of its own, such as Project Settings, can be in the way.
+        if top == window or top == panel_window or not viewer then return true end
+        local ok, area = pcall(Rect, viewer)
+        return not ok or not Over(top, area)
+    end
     -- Resolve hides the overlay when another program comes to the front. Saying no once gets it shown again.
     return was_behind and snap and viewer ~= nil and not Covered(window, ours[0])
 end
@@ -397,7 +412,8 @@ end
 -- Searching is slow work for Resolve, so the viewer is only looked up again when it has changed.
 local function Recheck()
     local ok, area = false, nil
-    if viewer and zoom then ok, area = pcall(Rect, viewer) end
+    -- A page that is just opening can show its viewer before its zoom. Some never show a zoom.
+    if viewer and (zoom or ticks > 50) then ok, area = pcall(Rect, viewer) end
     if not ok or area.left ~= seen.left or area.top ~= seen.top or area.right ~= seen.right
         or area.bottom ~= seen.bottom or not pcall(FindTimeline) or not timeline then
         Forget()
@@ -453,6 +469,7 @@ local placed, status = {}, nil
 local function Place(spot)
     local x, y, w, h
     if spot then x, y, w, h = Frame(spot) end
+    local raised = false
     for _, app in ipairs(APPS) do
         local id, win = app[1], overlays[app[1]]
         local where = spot and shown[id] and table.concat({ x, y, w, h }, " ") or "hidden"
@@ -465,9 +482,11 @@ local function Place(spot)
                 win:Resize({ w, h })
                 win:Move({ x, y })
                 win:Show()
+                raised = true
             end
         end
     end
+    if raised and not MAC then panel:Raise() end -- or the pictures cover it
 end
 
 local function Say(text)
