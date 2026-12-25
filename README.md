@@ -40,7 +40,7 @@ You need Resolve from Blackmagic Design's website. The installer doesn't support
 2. Tick the app you're posting to. You can tick more than one.
 3. Untick it when you want a clear view again.
 
-On Windows, the overlay finds the picture in the viewer and stays on it when you switch pages or resize a panel. Clicks go through to Resolve. The overlay hides on the Media page and when another program covers the viewer. It remembers which apps you ticked.
+On Windows, the overlay finds the picture in the viewer and stays on it when you switch pages or resize a panel. Clicks go through to Resolve. The overlay hides on the Media page and when another window covers the viewer. It remembers which apps you ticked.
 
 Keep the viewer's zoom on **Fit**. Resolve doesn't report how far you've dragged a zoomed picture, so the overlay can end up in the wrong place. If you zoom in far enough that the picture no longer fits, the overlay hides until you go back to Fit.
 
@@ -54,7 +54,9 @@ You'll need to do this once for each Resolve page you use, and again if you resi
 
 ## Update or remove
 
-To update, run the newer installer and restart Resolve. It keeps your settings.
+On Windows, DavinciSafeZones looks on GitHub for a newer version each time you open it, and asks if you want it. Click **Install**, wait for the message that it's done, then close the panel and open it again. **Skip this version** stops it from asking until the next one. The check sends nothing about you or your project.
+
+Version 1.2.0 and older can't do this. To update those, or the Mac version, run the newer installer and restart Resolve. Your settings stay as they are either way.
 
 To remove it on Windows, go to **Settings > Apps > Installed apps**. On a Mac, open Finder, press Shift-Command-G, paste `/Library/Application Support/Blackmagic Design/DaVinci Resolve` and delete the `DavinciSafeZones` folder and `Workflow Integration Plugins/DavinciSafeZones.lua`.
 

@@ -27,7 +27,11 @@ In a wide project, the overlay sits on the vertical slice in the middle.
 
 ## Update or remove
 
-To update, install the newer zip the same way. To remove it, go to **Edit > Preferences > Add-ons**, find BlenderSafeZones and pick **Uninstall**.
+BlenderSafeZones looks on GitHub for a newer version the first time you use it after opening Blender, and asks if you want it. Click **Install** and it updates by itself. Tick **Skip this version** and cancel to stop it from asking until the next one. The check sends nothing about you or your project.
+
+It only looks if **Allow Online Access** is on, under **Edit > Preferences > System**. With that off, or in version 1.0.0, install the newer zip the same way as the first one.
+
+To remove it, go to **Edit > Preferences > Add-ons**, find BlenderSafeZones and pick **Uninstall**.
 
 ## The pictures
 

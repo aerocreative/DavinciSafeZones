@@ -54,7 +54,9 @@ In a wide sequence, the overlay sits on the vertical slice in the middle. On Win
 
 ## Update or remove
 
-To update, close PremiereSafeZones and run the newer installer. It keeps your settings.
+On Windows, PremiereSafeZones looks on GitHub for a newer version each time you open it, and asks if you want it. Click **Install** and it updates, then opens again. **Skip this version** stops it from asking until the next one. The check sends nothing about you or your project.
+
+Version 1.1.0 and older can't do this. To update those, or the Mac version, close PremiereSafeZones and run the newer installer. Your settings stay as they are either way.
 
 To remove it on Windows, go to **Settings > Apps > Installed apps**. On a Mac, drag PremiereSafeZones from Applications to the Trash.
 
