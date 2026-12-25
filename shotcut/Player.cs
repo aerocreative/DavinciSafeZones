@@ -12,7 +12,7 @@ using Condition = System.Windows.Automation.Condition;
 // Shotcut can take a while to answer when it is busy.
 partial class Host
 {
-    public const string Tool = "ShotcutSafeZones";
+    public const string Tool = "ShotcutSafeZones", Tag = "shotcut-v";
 
     static readonly Condition VideoWidget = new OrCondition(
         new[] { "Mlt::VideoWidget", "D3DVideoWidget", "OpenGLVideoWidget" }

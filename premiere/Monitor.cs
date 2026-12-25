@@ -9,7 +9,7 @@ using Accessibility;
 // and at Fit the picture fills that window. The panel's name and zoom come from accessibility.
 partial class Host
 {
-    public const string Tool = "PremiereSafeZones";
+    public const string Tool = "PremiereSafeZones", Tag = "premiere-v";
 
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Win.Each each, IntPtr unused);
     [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr window, uint part, ref Guid type,

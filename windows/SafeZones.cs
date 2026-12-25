@@ -189,17 +189,21 @@ static class Program
     static readonly string Settings = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Host.Tool, "settings.txt");
 
+    static string installer; // of a newer version, when you want it
+
     [STAThread]
     static void Main()
     {
         bool first;
         using (new Mutex(true, "aerocreative." + Host.Tool, out first))
         {
-            if (first)
-            {
-                Run();
-                return;
-            }
+            if (first) Run();
+        }
+        if (first)
+        {
+            // The installer won't start while the tool is open.
+            if (installer != null) Update.Install(installer);
+            return;
         }
         IntPtr open = Win.FindWindow(null, Host.Tool);
         Win.ShowWindow(open, 9); // restores it if it is minimized
@@ -296,7 +300,12 @@ static class Program
         follow.IsBackground = true;
 
         var application = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-        panel.Loaded += delegate { follow.Start(); };
+        panel.Loaded += async delegate
+        {
+            follow.Start();
+            installer = await Update.Ask(Host.Tool, Host.Tag, Path.GetDirectoryName(Settings), panel);
+            if (installer != null) panel.Close();
+        };
         application.Run(panel);
     }
 }

@@ -37,10 +37,19 @@ Name: "{autoprograms}\{#Tool}"; Filename: "{app}\{#Tool}.exe"
 
 [Run]
 Filename: "{app}\{#Tool}.exe"; Description: "Open {#Tool}"; Flags: postinstall nowait skipifsilent
+; After an update that the tool itself started.
+Filename: "{app}\{#Tool}.exe"; Flags: nowait; Check: Updating
 
 [UninstallDelete]
 Type: files; Name: "{localappdata}\{#Tool}\settings.txt"
+Type: files; Name: "{localappdata}\{#Tool}\skip.txt"
 Type: dirifempty; Name: "{localappdata}\{#Tool}"
 
 [Messages]
 FinishedLabel={#Tool} is installed. Open it from the Start menu whenever you're editing in {#Editor}.
+
+[Code]
+function Updating: Boolean;
+begin
+  Result := ExpandConstant('{param:update|0}') = '1';
+end;

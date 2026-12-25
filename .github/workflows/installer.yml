@@ -39,14 +39,16 @@ jobs:
           Start-Process $setup -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$env:RUNNER_TEMP\inno"
       - name: Build
         run: |
+          python blender\test_update.py
+          if ($LASTEXITCODE) { throw "The Blender update check is broken" }
           $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME -replace "^.*v" } else { "0.0.0" }
-          ./windows/build.ps1
+          ./windows/build.ps1 $version
           foreach ($options in @("installer.iss"), @("/DTool=ShotcutSafeZones", "windows\installer.iss"), @("/DTool=PremiereSafeZones", "windows\installer.iss")) {
             & "$env:RUNNER_TEMP\inno\ISCC.exe" "/DVersion=$version" @options
             if ($LASTEXITCODE) { throw "$options did not build" }
           }
           New-Item -ItemType Directory dist\blender | Out-Null
-          Copy-Item blender\__init__.py, overlays\*.png dist\blender
+          Copy-Item blender\__init__.py, blender\update.py, overlays\*.png dist\blender
           (Get-Content blender\blender_manifest.toml) -replace '^version = .*', "version = `"$version`"" | Set-Content dist\blender\blender_manifest.toml
           Compress-Archive dist\blender\* dist\BlenderSafeZones.zip
           foreach ($file in Get-ChildItem dist\*-Setup.exe, dist\*.zip) {
@@ -71,6 +73,7 @@ jobs:
           if ((Get-Content "$app\settings.txt") -ne "show tiktok") { throw "The update lost the settings" }
           if ((Get-FileHash $plugin).Hash -ne (Get-FileHash DavinciSafeZones.lua).Hash) { throw "The update kept the old version" }
           if ((Get-ChildItem "$app\*.png").Count -ne 3) { throw "Overlay pictures are missing" }
+          if (-not (Test-Path "$app\DavinciSafeZones-Update.exe")) { throw "It can't look for updates" }
           if (Run "$app\unins000.exe") { throw "The uninstall failed" }
           Start-Sleep 3 # the uninstaller finishes from a temporary copy of itself
           if ((Test-Path $plugin) -or (Test-Path "$app\settings.txt")) { throw "The uninstall left files behind" }
@@ -93,6 +96,12 @@ jobs:
             if (Run $setup) { throw "The update failed" }
             if ((Get-Content $settings) -ne "show tiktok") { throw "The update lost the settings" }
             if ((Get-FileHash "$app\$tool.exe").Hash -ne (Get-FileHash dist\$tool.exe).Hash) { throw "The update kept the old version" }
+            if (Start-Process $setup -Wait -PassThru -ArgumentList "/SILENT", "/NORESTART", "/update=1" | % ExitCode) { throw "The update from the tool failed" }
+            Start-Sleep 5
+            $open = Get-Process $tool -ErrorAction SilentlyContinue
+            if (-not $open) { throw "The tool did not open again after its update" }
+            $open | Stop-Process
+            Start-Sleep 1
             if (Run "$app\unins000.exe") { throw "The uninstall failed" }
             Start-Sleep 3 # the uninstaller finishes from a temporary copy of itself
             if ((Test-Path "$app\$tool.exe") -or (Test-Path $settings) -or (Test-Path $shortcut)) { throw "The uninstall left files behind" }

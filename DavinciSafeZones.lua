@@ -187,6 +187,7 @@ local function StartAutomation()
         void* MonitorFromRect(const DSZ_Rect*, unsigned long);
         int GetMonitorInfoA(void*, DSZ_Monitor*);
         int GetDpiForMonitor(void*, int, unsigned int*, unsigned int*);
+        void* ShellExecuteA(void*, const char*, const char*, const char*, const char*, int);
     ]])
     user32, shcore, dwmapi = ffi.load("user32"), ffi.load("shcore"), ffi.load("dwmapi")
     local ole32 = ffi.load("ole32")
@@ -625,6 +626,8 @@ if corner and uia and MainWindow() then
     end
 end
 Update()
+-- Asks if you want a newer version, when there is one.
+if uia then pcall(function() ffi.load("shell32").ShellExecuteA(nil, "open", FOLDER .. "DavinciSafeZones-Update.exe", nil, nil, 1) end) end
 disp:RunLoop()
 timer:Stop()
 Forget()

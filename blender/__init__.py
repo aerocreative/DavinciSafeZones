@@ -2,12 +2,17 @@
 # BlenderSafeZones: shows what social apps put on top of a vertical video.
 # It draws over the Video Sequencer's preview like Blender's own overlays do, so it is
 # never in your scene and can't end up in a render.
+import importlib
 from pathlib import Path
 
 import bpy
 import gpu
 import numpy as np
 from gpu_extras.presets import draw_texture_2d
+
+from . import update
+
+importlib.reload(update)  # Blender can keep the old one after an update
 
 APPS = ("tiktok", "reels", "shorts")
 
@@ -56,6 +61,8 @@ def draw():
     space = context.space_data
     if not space.show_overlays or space.display_mode != "IMAGE":
         return
+    if textures:
+        update.check()
     # Since Blender 5.0 the sequencer can show another scene than the window does.
     render = (getattr(context, "sequencer_scene", None) or context.scene).render
     frame_width = render.resolution_x * render.pixel_aspect_x / render.pixel_aspect_y
@@ -78,9 +85,12 @@ class SafeZonesPreferences(bpy.types.AddonPreferences):
     tiktok: bpy.props.BoolProperty(name="TikTok", update=lambda self, context: load())
     reels: bpy.props.BoolProperty(name="Instagram Reels", update=lambda self, context: load())
     shorts: bpy.props.BoolProperty(name="YouTube Shorts", update=lambda self, context: load())
+    skip: bpy.props.StringProperty()  # the newer version you don't want to be asked about
 
     def draw(self, context):
         self.layout.label(text="Open the Video Sequencer's preview, press N and pick the Safe Zones tab.")
+        if not bpy.app.online_access:
+            self.layout.label(text="To hear about newer versions, turn on Allow Online Access under System.")
 
 
 class SEQUENCER_PT_safe_zones(bpy.types.Panel):
@@ -101,12 +111,15 @@ class SEQUENCER_PT_safe_zones(bpy.types.Panel):
             layout.label(text="Turn on Show Overlays to see it.")
         else:
             layout.label(text="This won't show in your render.")
+        update.check()
+        update.draw(layout)
 
 
 def register():
     global handler
     bpy.utils.register_class(SafeZonesPreferences)
     bpy.utils.register_class(SEQUENCER_PT_safe_zones)
+    bpy.utils.register_class(update.SAFE_ZONES_OT_update)
     handler = bpy.types.SpaceSequenceEditor.draw_handler_add(draw, (), "PREVIEW", "POST_VIEW")
     # Add-ons can't load pictures while Blender starts. Persistent, because opening a project
     # by double-clicking it would cancel the timer.
@@ -118,6 +131,8 @@ def unregister():
         bpy.app.timers.unregister(load)
     bpy.types.SpaceSequenceEditor.draw_handler_remove(handler, "PREVIEW")
     textures.clear()
+    update.unregister()
+    bpy.utils.unregister_class(update.SAFE_ZONES_OT_update)
     bpy.utils.unregister_class(SEQUENCER_PT_safe_zones)
     bpy.utils.unregister_class(SafeZonesPreferences)
     redraw()
