@@ -96,7 +96,9 @@ jobs:
             if (Run $setup) { throw "The update failed" }
             if ((Get-Content $settings) -ne "show tiktok") { throw "The update lost the settings" }
             if ((Get-FileHash "$app\$tool.exe").Hash -ne (Get-FileHash dist\$tool.exe).Hash) { throw "The update kept the old version" }
-            if (Start-Process $setup -Wait -PassThru -ArgumentList "/SILENT", "/NORESTART", "/update=1" | % ExitCode) { throw "The update from the tool failed" }
+            $update = Start-Process $setup -PassThru -ArgumentList "/SILENT", "/NORESTART", "/update=1"
+            $update.WaitForExit() # -Wait would also wait for the tool it opens
+            if ($update.ExitCode) { throw "The update from the tool failed" }
             Start-Sleep 5
             $open = Get-Process $tool -ErrorAction SilentlyContinue
             if (-not $open) { throw "The tool did not open again after its update" }

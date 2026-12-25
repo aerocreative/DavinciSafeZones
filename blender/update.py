@@ -15,7 +15,7 @@ REPO = "aerocreative/SafeZonesOverlay"
 FILE = "BlenderSafeZones.zip"
 
 state = "new"  # new, looking, none, found, downloading, ready or failed
-version = ""  # the newer one
+current = version = ""  # the one you have and the newer one
 error = ""
 
 
@@ -43,7 +43,7 @@ def newest(releases):
 
 
 def look():
-    global state, version
+    global state, current, version
     try:
         current = tomllib.loads((Path(__file__).parent / "blender_manifest.toml").read_text("utf-8"))["version"]
         version = newest(json.loads(get(f"https://api.github.com/repos/{REPO}/releases?per_page=100")))
@@ -113,13 +113,13 @@ class SAFE_ZONES_OT_update(bpy.types.Operator):
     """Download the newer version from GitHub and install it"""
     bl_idname = "safe_zones.update"
     bl_label = "Update BlenderSafeZones"
-    skip: bpy.props.BoolProperty(name="Don't ask about this version again", options={"SKIP_SAVE"})
+    skip: bpy.props.BoolProperty(name="Skip this version", options={"SKIP_SAVE"})
 
     def invoke(self, context, event):
-        return context.window_manager.invoke_props_dialog(self, width=320, confirm_text="Update now")
+        return context.window_manager.invoke_props_dialog(self, width=320, confirm_text="Install")
 
     def draw(self, context):
-        self.layout.label(text=f"BlenderSafeZones {version} is out.")
+        self.layout.label(text=f"BlenderSafeZones {version} is out. You have {current}.")
         self.layout.prop(self, "skip")
 
     def cancel(self, context):
@@ -140,7 +140,7 @@ class SAFE_ZONES_OT_update(bpy.types.Operator):
 def draw(layout):
     """The line in the Safe Zones tab."""
     if state in {"found", "failed"}:
-        layout.operator("safe_zones.update", text=f"Update to {version}")
+        layout.operator("safe_zones.update", text=f"Install {version}")
     if state == "failed":
         layout.label(text=f"Couldn't update: {error}")
     if state == "downloading":

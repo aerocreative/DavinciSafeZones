@@ -40,15 +40,18 @@ static class Update
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap };
         text.Inlines.Add(tool + " " + newest + " is out. You have " + current.ToString(3) + ". ");
         text.Inlines.Add(link);
-        var skip = new CheckBox { Content = "Don't ask about this version again", Margin = new Thickness(0, 12, 0, 12) };
-        var yes = new Button { Content = "Update now", IsDefault = true, Padding = new Thickness(12, 4, 12, 4) };
-        var no = new Button { Content = "Later", IsCancel = true, Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(8, 0, 0, 0) };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        buttons.Children.Add(yes);
-        buttons.Children.Add(no);
+        var yes = new Button { Content = "Install", IsDefault = true };
+        var no = new Button { Content = "Not now", IsCancel = true };
+        var skip = new Button { Content = "Skip this version" };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 0) };
+        foreach (var button in new[] { yes, no, skip })
+        {
+            button.Padding = new Thickness(12, 4, 12, 4);
+            button.Margin = new Thickness(0, 0, 8, 0);
+            buttons.Children.Add(button);
+        }
         var rows = new StackPanel { Margin = new Thickness(16) };
         rows.Children.Add(text);
-        rows.Children.Add(skip);
         rows.Children.Add(buttons);
         var prompt = new Window
         {
@@ -76,8 +79,7 @@ static class Update
                 yes.IsEnabled = true;
             }
         };
-        prompt.ShowDialog();
-        if (installer == null && skip.IsChecked == true)
+        skip.Click += delegate
         {
             try
             {
@@ -85,7 +87,9 @@ static class Update
                 File.WriteAllText(skipped, newest);
             }
             catch (Exception) { } // it will ask again
-        }
+            prompt.Close();
+        };
+        prompt.ShowDialog();
         return installer;
     }
 
